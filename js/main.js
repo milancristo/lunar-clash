@@ -8,7 +8,7 @@ import { cam, view, bindInput, screenToGrid, recenterCamera } from './isoMath.js
 import { initRenderer, render, updateFx } from './renderer.js';
 import { scene, updateEntities, resetEntities } from './entities.js';
 import { tickCity, tryPlaceAt, tapCity, cancelPlacement, selectNone } from './city.js';
-import { updateRaid, deployTroopAt } from './combat.js';
+import { updateRaid, updateDefense, deployTroopAt } from './combat.js';
 import { IntroCutscene, updateStory, playDialogue, pickTip, pickTaunt } from './story.js';
 import { initUI, updateHUD, showActionBar, updateUI, showComm, closeModal, syncUtilityButtons } from './ui.js';
 
@@ -33,6 +33,7 @@ bindInput(canvas, {
     const gx = Math.floor(g.gx), gy = Math.floor(g.gy);
     session.hoverTile = { gx, gy };
     if (session.mode === 'raid') { deployTroopAt(g.gx, g.gy); return; }
+    if (session.mode === 'defense') return;
     if (gx < 0 || gy < 0 || gx >= 24 || gy >= 24) { selectNone(); return; }
     if (session.placingType || session.movingBuildingId) { tryPlaceAt(gx, gy); return; }
     tapCity(gx, gy);
@@ -81,12 +82,13 @@ $('btn-begin').onclick = startGame;
 $('btn-newgame').onclick = () => $('modal-reset').classList.add('open');
 $('btn-confirm-reset').onclick = () => {
   resetGame(); resetEntities();
-  session.raid = null; session.mode = 'city'; session.started = false;
+  session.raid = null; session.defense = null; session.mode = 'city'; session.started = false;
   cancelPlacement(); selectNone();
   closeModal('modal-reset');
   document.getElementById('modal-result').classList.remove('open');
   ['hud-tl', 'hud-bl', 'hud-br', 'hud-tc'].forEach(id => { $(id).style.display = 'flex'; });
   $('raid-hud-top').style.display = 'none'; $('raid-tray').style.display = 'none';
+  $('defense-hud-top').style.display = 'none'; $('defense-tray').style.display = 'none';
   recenterCamera(); updateHUD(); syncUtilityButtons();
   showTitle();
 };
@@ -106,6 +108,8 @@ function tick(now) {
       updateEntities(dt, Date.now());
     } else if (session.mode === 'raid') {
       updateRaid(dt);
+    } else if (session.mode === 'defense') {
+      updateDefense(dt);
     }
     updateFx(dt);
 

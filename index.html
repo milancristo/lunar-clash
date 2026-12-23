@@ -34,6 +34,13 @@
       <div class="mission-rew" id="m-rew"></div>
       <button class="btn btn-sm btn-green" id="btn-claim-m" style="display:none; margin-top:5px;">Claim Reward</button>
     </div>
+    <div class="threat-box" id="threat-box">
+      <div class="threat-top">
+        <span id="threat-lbl">👾 XYLAR THREAT • <strong id="threat-val">0%</strong></span>
+        <button class="btn btn-sm btn-purple" id="btn-intercept-raid" title="Trigger a Xylar Alien Defense Wave against your base">🛡️ Intercept</button>
+      </div>
+      <div class="threat-bar"><div class="threat-fill" id="threat-fill" style="width:0%"></div></div>
+    </div>
   </div>
 
   <!-- TOP CENTER: utility bar -->
@@ -111,6 +118,20 @@
     <div style="font-size:11px; font-weight:800; color:var(--green);">DROP ZONE: click outside the red border to deploy troops in real time!</div>
     <div class="troop-cards" id="raid-troop-cards"></div>
   </div>
+
+  <!-- HOME-BASE ALIEN DEFENSE WAVE HUD -->
+  <div id="defense-hud-top">
+    <div class="r-stat"><div class="r-lbl">XYLAR WAVE</div><div class="r-val" id="d-wave">Wave 1</div></div>
+    <div class="r-stat"><div class="r-lbl">HOSTILES LEFT</div><div class="r-val" id="d-rem" style="color:var(--helium)">0 / 0</div></div>
+    <div class="r-stat"><div class="r-lbl">BASE INTEGRITY</div><div class="r-val" id="d-int" style="color:var(--green)">100%</div></div>
+    <button class="btn btn-sm btn-danger" id="btn-end-defense">Retreat</button>
+  </div>
+  <div id="defense-tray">
+    <div style="font-size:11px; font-weight:800; color:var(--xeno);" id="d-status">DEFENDING AEGIS BASE • Turrets &amp; Cmdr. Vance auto-engaging Xylar wave!</div>
+    <div class="troop-cards" id="defense-controls">
+      <button class="t-card overdrive-btn ready" id="btn-def-overdrive"><span>⚡ ORBITAL OVERDRIVE</span></button>
+    </div>
+  </div>
 </div>
 
 <!-- SHOP -->
@@ -138,10 +159,13 @@
   <div class="modal-body" id="hero-body"></div>
 </div></div>
 
-<!-- RESEARCH LAB -->
+<!-- RESEARCH LAB (Human Tech + Alien Tech tabs) -->
 <div class="modal-bg" id="modal-lab"><div class="modal">
-  <div class="modal-head"><span class="modal-title">🔬 Research Lab — Permanent Troop Upgrades</span><button class="btn btn-sm" data-close="modal-lab">✕ Close</button></div>
-  <div class="modal-body"><div class="grid-cards" id="lab-cards"></div></div>
+  <div class="modal-head"><span class="modal-title">🔬 Research Lab — Human &amp; Alien Tech</span><button class="btn btn-sm" data-close="modal-lab">✕ Close</button></div>
+  <div class="modal-body">
+    <div class="tabs" id="lab-tabs"></div>
+    <div class="grid-cards" id="lab-cards"></div>
+  </div>
 </div></div>
 
 <!-- GALAXY MAP -->

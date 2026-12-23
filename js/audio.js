@@ -92,6 +92,10 @@ export const SFX = {
     this.tone(784, 'triangle', 0.48, 0.065, 1568, 0.22);
     this.noise(0.35, 0.06, 2600, 0.05, 'bandpass');
   },
+  warp() {
+    this.tone(180, 'sine', 0.22, 0.055, 620);
+    this.tone(420, 'triangle', 0.18, 0.04, 190, 0.07);
+  },
 
   // --- Upgrade & victory fanfares ---
   upgrade() {

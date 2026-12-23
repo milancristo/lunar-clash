@@ -131,7 +131,7 @@ export function updateFx(dt) {
   dmgT -= dt;
   if (dmgT <= 0) {
     dmgT = 0.18;
-    const list = session.raid ? session.raid.buildings : (session.mode === 'defense' ? state.buildings : []);
+    const list = session.raid ? session.raid.buildings : (session.defense ? session.defense.buildings : []);
     list.forEach(b => {
       if (b.maxHp && b.hp > 0 && b.hp / b.maxHp < 0.5 && Math.random() < 0.5) {
         const s = BDEF[b.type].size / 2; smokePuff(b.gx + s, b.gy + s, 22, 0.8, '50,50,56');
@@ -675,12 +675,30 @@ function drawBuilding(b, t, all, eclipse) {
     ctx.fillText(isReg ? '⛏' : '⚗', bx, by + 4);
   }
 
-  // HP bar (raid / defense)
-  if (b.maxHp && b.hp < b.maxHp) {
-    const bw = 34, pct = Math.max(0, b.hp / b.maxHp);
+  // Aegis Plasma Shield translucent dome on protected HQ & defense turrets during Defense Waves
+  if (b.shield > 0 && b.shieldMax > 0) {
+    const shR = s * 16 + 10;
+    const pul = 0.5 + 0.5 * Math.sin(t * 4 + b.id);
+    const sg = ctx.createRadialGradient(center.x, center.y - 18, 4, center.x, center.y - 14, shR);
+    sg.addColorStop(0, 'rgba(45,212,191,0.04)');
+    sg.addColorStop(0.75, `rgba(45,212,191,${0.16 + 0.08 * pul})`);
+    sg.addColorStop(1, `rgba(94,234,212,${0.42 + 0.15 * pul})`);
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.ellipse(center.x, center.y - 6, shR, shR * 0.72, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = `rgba(94,234,212,${0.65 + 0.25 * pul})`; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(center.x, center.y - 6, shR, shR * 0.72, 0, Math.PI, 0); ctx.stroke();
+  }
+
+  // HP + Aegis Shield bar (raid / defense)
+  if ((b.maxHp && b.hp < b.maxHp) || (b.shieldMax > 0 && b.shield > 0)) {
+    const bw = 36, pct = Math.max(0, b.hp / b.maxHp);
     ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(center.x - bw / 2, center.y - 60, bw, 5);
     ctx.fillStyle = pct > 0.5 ? '#34d399' : pct > 0.25 ? '#fbbf24' : '#f43f5e';
     ctx.fillRect(center.x - bw / 2, center.y - 60, bw * pct, 5);
+    if (b.shieldMax > 0 && b.shield > 0) {
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillRect(center.x - bw / 2, center.y - 64, bw * Math.min(1, b.shield / b.shieldMax), 3);
+    }
   }
 }
 
@@ -836,6 +854,14 @@ export function drawHumanoid(gx, gy, o) {
     if (kind === 'engineer') { ctx.fillStyle = '#f97316'; ctx.fillRect(p.x - 4 * s, y - 10 * s, 8 * s, 1.6 * s); }
   }
 
+  // Phase Trooper teal phase shimmer
+  if (o.phaseWalk) {
+    const pul = 0.5 + 0.5 * Math.sin(t * 7);
+    glowDot(p.x, y - 9 * s, 12 * s, `rgba(45,212,191,${0.45 + 0.25 * pul})`);
+    ctx.strokeStyle = `rgba(94,234,212,${0.5 + 0.3 * pul})`; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, 7 * s, 3.3 * s, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+
   // Overdrive energy shield bubble around protected units
   if (o.shieldPct && o.shieldPct > 0) {
     ctx.strokeStyle = 'rgba(45,212,191,0.92)'; ctx.fillStyle = 'rgba(45,212,191,0.16)'; ctx.lineWidth = 1.6;
@@ -853,6 +879,79 @@ export function drawHumanoid(gx, gy, o) {
       ctx.fillStyle = '#2dd4bf';
       ctx.fillRect(p.x - bw / 2, by - 3, bw * Math.min(1, o.shieldPct), 2.5);
     }
+  }
+}
+
+/** Distinct 2.5D silhouettes for the 4 Xylar Syndicate alien unit types. */
+function drawAlienUnit(a, t) {
+  const p = gridToIso(a.gx, a.gy);
+  const face = a.face || 1;
+  const step = Math.sin(a.phase);
+  const hpPct = Math.max(0, a.hp / a.maxHp);
+
+  if (a.type === 'skitter') {
+    // Fast 4-legged arachnid obsidian drone with glowing teal eye
+    ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 7, 3.2, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#4c1d95'; ctx.lineWidth = 1.7;
+    [-1, 1].forEach(side => {
+      line(p.x + side * 3, p.y - 5, p.x + side * 9, p.y - 1 + step * side * 2, '#581c87', 1.6);
+      line(p.x + side * 2, p.y - 6, p.x + side * 7, p.y - 9 - step * side * 2, '#581c87', 1.6);
+    });
+    ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.ellipse(p.x, p.y - 6, 6.2, 4.2, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 1.2; ctx.stroke();
+    glowDot(p.x + face * 2.5, p.y - 6.5, 4.5, '#2dd4bf', 0.95);
+    ctx.fillStyle = '#99f6e4'; ctx.beginPath(); ctx.arc(p.x + face * 2.5, p.y - 6.5, 1.8, 0, 7); ctx.fill();
+  } else if (a.type === 'stalker') {
+    // Tall hunched violet alien infantry with glowing crimson optics & plasma lance
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 6, 2.8, 0, 0, 7); ctx.fill();
+    line(p.x - 2, p.y - 6, p.x - 2 + step * 2.5, p.y, '#3b0764', 2);
+    line(p.x + 2, p.y - 6, p.x + 2 - step * 2.5, p.y, '#3b0764', 2);
+    ctx.fillStyle = '#581c87'; ctx.beginPath(); ctx.moveTo(p.x - 4.5, p.y - 5); ctx.lineTo(p.x - 3, p.y - 15); ctx.lineTo(p.x + 4, p.y - 14); ctx.lineTo(p.x + 4.5, p.y - 5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#312e81'; ctx.beginPath(); ctx.ellipse(p.x + face, p.y - 17, 3.6, 4.2, 0, 0, 7); ctx.fill();
+    glowDot(p.x + face * 2.4, p.y - 17, 4, '#f43f5e', 0.95);
+    // plasma lance
+    line(p.x + face * 2, p.y - 11, p.x + face * 12, p.y - 13, '#c084fc', 2.2);
+    glowDot(p.x + face * 12, p.y - 13, 5, '#2dd4bf', 0.9);
+  } else if (a.type === 'hovertank') {
+    // Heavy armored diamond hover-chassis with pulsing teal antigrav glow & twin violet cannons
+    const bob = Math.sin(t * 5 + a.gx) * 2 + 5;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 1, 14, 6.5, 0, 0, 7); ctx.fill();
+    glowDot(p.x, p.y - 1, 14, 'rgba(45,212,191,0.55)');
+    const y = p.y - bob;
+    ctx.fillStyle = '#1e1b4b'; ctx.strokeStyle = '#2dd4bf'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(p.x, y - 13); ctx.lineTo(p.x + 14, y - 5); ctx.lineTo(p.x, y + 3); ctx.lineTo(p.x - 14, y - 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#6d28d9'; ctx.beginPath(); ctx.ellipse(p.x, y - 8, 7.5, 4.5, 0, 0, 7); ctx.fill();
+    line(p.x + face * 4, y - 9, p.x + face * 16, y - 11, '#c084fc', 3);
+    glowDot(p.x + face * 16, y - 11, 5.5, '#a855f7', 0.95);
+  } else if (a.type === 'dropship') {
+    // Flying crescent-wing alien gunship hovering high over walls
+    const hover = 28 + Math.sin(t * 4.2 + a.gx) * 3.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.36)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, 16, 7.5, 0, 0, 7); ctx.fill();
+    const y = p.y - hover;
+    // crescent wings
+    ctx.fillStyle = '#312e81'; ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(p.x, y - 12);
+    ctx.quadraticCurveTo(p.x + 18, y - 6, p.x + 20, y + 5);
+    ctx.lineTo(p.x + 8, y + 1);
+    ctx.lineTo(p.x, y + 6);
+    ctx.lineTo(p.x - 8, y + 1);
+    ctx.lineTo(p.x - 20, y + 5);
+    ctx.quadraticCurveTo(p.x - 18, y - 6, p.x, y - 12);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // pulsing core & teal wing-tip conduits
+    glowDot(p.x, y - 1, 11, 'rgba(192,132,252,0.85)');
+    ctx.fillStyle = '#f0abfc'; ctx.beginPath(); ctx.arc(p.x, y - 1, 3.6, 0, 7); ctx.fill();
+    glowDot(p.x - 18, y + 4, 5, '#2dd4bf', 0.9);
+    glowDot(p.x + 18, y + 4, 5, '#2dd4bf', 0.9);
+  }
+
+  // Alien HP bar
+  if (hpPct < 1 || a.type === 'hovertank' || a.type === 'dropship') {
+    const bw = a.type === 'hovertank' || a.type === 'dropship' ? 26 : 18;
+    const by = a.type === 'dropship' ? p.y - 46 : a.type === 'hovertank' ? p.y - 26 : p.y - 24;
+    ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(p.x - bw / 2, by, bw, 3.5);
+    ctx.fillStyle = '#c084fc'; ctx.fillRect(p.x - bw / 2, by, bw * hpPct, 3.5);
   }
 }
 
@@ -989,6 +1088,7 @@ function drawRangeRing(b) {
 export function render(now, scene) {
   const t = now * 0.001;
   const raid = session.raid;
+  const def = session.defense;
   const eclipse = session.mode !== 'raid' && isEclipseMode();
 
   drawBackdrop(t, eclipse);
@@ -1000,6 +1100,10 @@ export function render(now, scene) {
   drawGround(raid ? raid.planet : null, eclipse);
   if (session.mode !== 'raid') drawCrashDecals();
   if (session.mode === 'raid') isoPoly(4, 4, GRID - 8, GRID - 8, 'rgba(244,63,94,0.06)', 'rgba(244,63,94,0.65)', 2);
+  if (session.mode === 'defense') {
+    const pul = 0.4 + 0.35 * Math.sin(t * 5);
+    isoPoly(0.4, 0.4, GRID - 0.8, GRID - 0.8, null, `rgba(192,132,252,${pul})`, 2.2);
+  }
 
   // Placement / move preview
   const ph = session.hoverTile;
@@ -1018,25 +1122,26 @@ export function render(now, scene) {
     if (sb) drawRangeRing(sb);
   }
 
-  // Active Orbital Overdrive aura circle in raid
-  if (raid && raid.hero && raid.hero.hp > 0 && raid.hero.overdriveTimer > 0) {
+  // Active Orbital Overdrive aura circle in raid OR home-base defense
+  const odHero = raid ? raid.hero : (def ? def.hero : null);
+  if (odHero && odHero.hp > 0 && odHero.overdriveTimer > 0) {
     const pul = 0.5 + 0.5 * Math.sin(t * 7);
-    drawIsoCircle(raid.hero.gx, raid.hero.gy, raid.hero.odRadius, `rgba(45,212,191,${0.08 + 0.05 * pul})`, `rgba(45,212,191,${0.6 + 0.3 * pul})`, [10, 6], 2.2);
+    drawIsoCircle(odHero.gx, odHero.gy, odHero.odRadius, `rgba(45,212,191,${0.08 + 0.05 * pul})`, `rgba(45,212,191,${0.6 + 0.3 * pul})`, [10, 6], 2.2);
   }
 
   // --- Layer 2: depth-sorted world ---
   const items = [];
-  const bList = raid ? raid.buildings.filter(b => b.hp > 0) : state.buildings;
+  const bList = raid ? raid.buildings.filter(b => b.hp > 0) : (def ? def.buildings.filter(b => b.hp > 0) : state.buildings);
   bList.forEach(b => items.push({ depth: b.gx + b.gy + BDEF[b.type].size, fn: () => drawBuilding(b, t, bList, eclipse) }));
 
-  if (session.mode !== 'raid') {
+  if (session.mode === 'city') {
     const suitLvl = (state.hero && state.hero.suitLvl) || 1;
     const padBuilt = hasHeroPad(state);
     state.obstacles.forEach(o => items.push({ depth: o.gx + o.gy + 0.5, fn: () => drawObstacle(o, t, eclipse) }));
     const push = (list, fn) => list.forEach(e => items.push({ depth: e.gx + e.gy, fn: () => fn(e) }));
     push(scene.citizens, e => drawHumanoid(e.gx, e.gy, { col: e.col, phase: e.phase, scale: 0.85, face: e.face, moving: e.moving, kind: 'citizen', t }));
     push(scene.engineers, e => drawHumanoid(e.gx, e.gy, { col: '#f97316', phase: e.phase, scale: 0.95, face: e.face, moving: e.moving, kind: 'engineer', t }));
-    push(scene.troops, e => drawHumanoid(e.gx, e.gy, { col: e.col, phase: e.phase, scale: e.scale, flying: e.flying, face: e.face, moving: e.moving, kind: 'trooper', t }));
+    push(scene.troops, e => drawHumanoid(e.gx, e.gy, { col: e.col, phase: e.phase, scale: e.scale, flying: e.flying, phaseWalk: e.type === 'phase', face: e.face, moving: e.moving, kind: 'trooper', t }));
     if (scene.commander) {
       items.push({
         depth: scene.commander.gx + scene.commander.gy,
@@ -1047,16 +1152,30 @@ export function render(now, scene) {
       });
     }
     if (scene.aria) items.push({ depth: scene.aria.gx + scene.aria.gy + 0.2, fn: () => drawAria(scene.aria, t, eclipse) });
-  }
-  if (raid) {
-    raid.units.forEach(u => {
-      if (u.hp <= 0) return;
+  } else if (session.mode === 'defense' && def) {
+    state.obstacles.forEach(o => items.push({ depth: o.gx + o.gy + 0.5, fn: () => drawObstacle(o, t, eclipse) }));
+    if (def.hero && def.hero.hp > 0) {
+      const h = def.hero;
       items.push({
+        depth: h.gx + h.gy,
+        fn: () => drawHumanoid(h.gx, h.gy, {
+          col: h.col, phase: h.phase, scale: 1.42, hpPct: h.hp / h.maxHp,
+          shieldPct: h.shieldMax > 0 ? h.shield / h.shieldMax : 0,
+          face: h.face, kind: 'commander', suitLvl: h.suitLvl || 1, overdrive: h.overdriveTimer > 0, t
+        })
+      });
+    }
+    def.aliens.forEach(a => {
+      if (a.hp > 0) items.push({ depth: a.gx + a.gy + (a.flying ? 1.5 : 0), fn: () => drawAlienUnit(a, t) });
+    });
+  } else if (raid) {
+    raid.units.forEach(u => {
+      if (u.hp > 0) items.push({
         depth: u.gx + u.gy,
         fn: () => drawHumanoid(u.gx, u.gy, {
           col: u.col, phase: u.phase,
           scale: u.isHero ? 1.42 : u.type === 'titan' ? 1.5 : u.type === 'mech' ? 1.25 : 1,
-          flying: u.flying, hpPct: u.hp / u.maxHp,
+          flying: u.flying, phaseWalk: !!u.phaseWalk, hpPct: u.hp / u.maxHp,
           shieldPct: u.shieldMax > 0 ? u.shield / u.shieldMax : 0,
           face: u.face, kind: u.isHero ? 'commander' : 'trooper',
           suitLvl: u.suitLvl || 1, overdrive: u.overdriveTimer > 0, t

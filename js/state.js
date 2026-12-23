@@ -22,7 +22,8 @@ export const session = {
   placingType: null,
   movingBuildingId: null,
   hoverTile: null,
-  raid: null,              // active offensive raid / defense wave (combat.js)
+  raid: null,              // active offensive raid (combat.js)
+  defense: null,           // active home-base alien defense wave (combat.js)
   dialogueOpen: false,
   started: false           // false until the player passes the title screen
 };
@@ -34,8 +35,10 @@ export function createDefaultState() {
     xp: 0, level: 1, nextId: 100,
     story: { introSeen: false, objIdx: 0, seen: {}, logs: 0, taunts: 0 },
     hero: { suitLvl: 1 },
-    army: { marine: 4, drone: 0, mech: 0, titan: 0 },
-    troopLvl: { marine: 1, drone: 1, mech: 1, titan: 1 },
+    defense: { threat: 0, wave: 0, wins: 0, shieldUntil: 0 },
+    alienTech: { shields: 0, phaseTroopers: 0, capacitor: 0, siphon: 0 },
+    army: { marine: 4, drone: 0, mech: 0, titan: 0, phase: 0 },
+    troopLvl: { marine: 1, drone: 1, mech: 1, titan: 1, phase: 1 },
     planets: {},
     tributeReg: 0, tributeHel: 0,
     settings: { muted: false, lighting: 'day' },
@@ -83,6 +86,8 @@ const MIGRATIONS = {
       xeno: Math.floor((s.gems || 0) / 5),
       story: { introSeen: true, objIdx: 0, seen: {}, logs: 0, taunts: 0 },
       hero: { suitLvl: 1 },
+      defense: { threat: 0, wave: 0, wins: 0, shieldUntil: 0 },
+      alienTech: { shields: 0, phaseTroopers: 0, capacitor: 0, siphon: 0 },
       settings: { muted: false, lighting: 'day' },
       obstacles: (s.obstacles || []).filter(o => ['boulder', 'crater', 'wreck', 'relic'].includes(o.kind))
     });
@@ -105,10 +110,12 @@ export function migrate(raw) {
   out.story = Object.assign(def.story, s.story || {});
   out.hero = Object.assign(def.hero, s.hero || {});
   out.hero.suitLvl = Math.max(1, Math.min(5, out.hero.suitLvl || 1));
+  out.defense = Object.assign(def.defense, s.defense || {});
+  out.alienTech = Object.assign(def.alienTech, s.alienTech || {});
   out.settings = Object.assign(createDefaultState().settings, s.settings || {});
   if (out.settings.lighting !== 'day' && out.settings.lighting !== 'eclipse') out.settings.lighting = 'day';
-  out.army = Object.assign({ marine: 0, drone: 0, mech: 0, titan: 0 }, s.army || {});
-  out.troopLvl = Object.assign({ marine: 1, drone: 1, mech: 1, titan: 1 }, s.troopLvl || {});
+  out.army = Object.assign({ marine: 0, drone: 0, mech: 0, titan: 0, phase: 0 }, s.army || {});
+  out.troopLvl = Object.assign({ marine: 1, drone: 1, mech: 1, titan: 1, phase: 1 }, s.troopLvl || {});
   out.buildings = out.buildings.filter(b => BDEF[b.type]);
   delete out.gems;
   return out;
@@ -173,6 +180,8 @@ export function getHeroStats(s) {
   const lvl = Math.max(1, Math.min(5, (s.hero && s.hero.suitLvl) || 1));
   return HERO_SUIT[lvl];
 }
+export function getAlienTechLvl(s, id) { return (s.alienTech && s.alienTech[id]) || 0; }
+export function getXenoYieldMult(s) { return 1 + getAlienTechLvl(s, 'siphon') * 0.35; }
 export function totalArmy(s) { return Object.values(s.army).reduce((a, b) => a + b, 0); }
 export function getArmyUsed(s) { return Object.entries(s.army).reduce((sum, [k, v]) => sum + v * (TROOPS[k] ? TROOPS[k].space : 1), 0); }
 export function getArmyCap(s) {

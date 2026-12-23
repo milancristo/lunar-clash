@@ -69,25 +69,66 @@ export const DIALOGUES = {
   heropad: [
     { who: 'aria',  text: 'Hero Pad online! Commander, your Mk.I Salvaged Exo-Frame is synced to orbital relays. Spend Xeno-Cores at the Hero Pad to upgrade its armor and reactor.' },
     { who: 'vance', text: 'And the Orbital Overdrive module?' },
-    { who: 'aria',  text: 'Armed and ready. Deploy yourself during any raid and trigger Orbital Overdrive to shield nearby troops and supercharge their weapons!' }
+    { who: 'aria',  text: 'Armed and ready. Deploy yourself during any raid — or home-base defense — and trigger Orbital Overdrive to shield allies and supercharge weapons!' }
+  ],
+  o_defend1: [
+    { who: 'krall', text: 'You crawled out of your wreck and lit up my Moon, Commander. I am dispatching a Xylar hunter wave to erase your base.' },
+    { who: 'aria',  text: 'Chapter 2 begins! Fortify with Titanium Walls and Turrets, then hit INTERCEPT on the Xylar Threat Meter to engage their wave and harvest Xeno-Cores.' }
+  ],
+  o_alientech: [
+    { who: 'aria',  text: 'We recovered intact Xylar circuitry from the raid! Open the Research Lab and switch to the Alien Tech tab to reverse-engineer Plasma Shields, Phase Troopers, or Capacitor Overclock.' }
+  ],
+  o_outpost1: [
+    { who: 'aria',  text: 'Long-range scans locked onto three Xylar outposts on the Dark Side of the Moon. Open the GALAXY map and strike Dark Side Relay Alpha first!' }
+  ],
+  o_outpost3: [
+    { who: 'krall', text: 'Two lunar outposts burned... Do not dare touch my Listening Spire, insect. My Vanguard Dropships will peel your domes open!' },
+    { who: 'vance', text: 'One outpost left on the Moon. Let’s shut Krall’s signal down for good.' }
+  ],
+  wave1_win: [
+    { who: 'aria',  text: 'Defense Wave repelled! All damaged structures auto-repaired cleanly and Xeno-Core salvage has been banked.' },
+    { who: 'krall', text: 'Lucky shot, survivor. Next wave I send Hover-Tanks and Dropships. Your walls will not save you.' }
+  ],
+  wave3_dropship: [
+    { who: 'aria',  text: 'You shot down Krall’s Vanguard Dropships! Laser Cannons and Railgun Towers make short work of their air wings.' },
+    { who: 'krall', text: 'Impossible! Humans cannot adapt this fast!' }
+  ],
+  defense_defeat: [
+    { who: 'aria',  text: 'Emergency orbital shields engaged! Base structures are auto-repaired and protected from raids for 3 minutes. Reinforce your walls and turrets before the next wave.' }
+  ],
+  krall_outpost_fall: [
+    { who: 'krall', text: 'My lunar listening relay — silenced?! You will regret drawing the Harvest Fleet’s eyes to Sol, Commander Vance.' }
+  ],
+  act1_complete: [
+    { who: 'aria',  text: 'All three Dark Side Lunar Outposts neutralized! The Moon belongs to humanity again, Commander.' },
+    { who: 'vance', text: 'Then we take the fight across the Solar System next. Mars, Europa, Titan — we’re coming.' },
+    { who: 'aria',  text: 'Act 1 complete! Upgrade your Starport and Command HQ to prepare for full Solar System & Deep Space expansion.' }
   ]
 };
 
 // ---------------------------------------------------------------------------
-// Chapter objectives (Act 1 so far). `check` reads live state; `reward` is claimed manually.
+// Chapter objectives (Act 1: Chapter 1 Crash Site + Chapter 2 Counter-Offensive)
 // ---------------------------------------------------------------------------
 export const CHAPTERS = [
-  { id: 1, act: 'Act 1 — The Moon', title: 'Chapter 1: Crash Site' }
+  { id: 1, act: 'Act 1 — The Moon', title: 'Chapter 1: Crash Site' },
+  { id: 2, act: 'Act 1 — The Moon', title: 'Chapter 2: Counter-Offensive' }
 ];
 export const OBJECTIVES = [
-  { id: 'solar',     chapter: 1, text: 'Build a Solar Array to restore power',        intro: 'o_solar',     check: s => countB(s, 'solar') >= 1,     reward: { reg: 150, hel: 80 } },
-  { id: 'extractor', chapter: 1, text: 'Build a Regolith Extractor',                  intro: 'o_extractor', check: s => countB(s, 'extractor') >= 1, reward: { reg: 120, hel: 60 } },
-  { id: 'biodome',   chapter: 1, text: 'Build a Bio-Dome to restore oxygen',          intro: 'o_biodome',   check: s => countB(s, 'biodome') >= 1,   reward: { reg: 150, hel: 80 } },
-  { id: 'wrecks',    chapter: 1, text: 'Salvage 3 pieces of crash wreckage',          intro: 'o_wrecks',    check: s => (s.story.wrecks || 0) >= 3,  reward: { reg: 150, hel: 100 } },
-  { id: 'relic',     chapter: 1, text: 'Excavate an Alien Relic',                     intro: 'o_relic',     check: s => (s.story.logs || 0) >= 1,    reward: { reg: 150, xeno: 6 } },
-  { id: 'refinery',  chapter: 1, text: 'Build a Helium-3 Refinery',                   intro: 'o_refinery',  check: s => countB(s, 'refinery') >= 1,  reward: { reg: 200, hel: 100 } },
-  { id: 'laser',     chapter: 1, text: 'Build a Laser Cannon for defense',            intro: 'o_laser',     check: s => countB(s, 'laser') >= 1,     reward: { reg: 250, hel: 150, xeno: 3 } },
-  { id: 'hq2',       chapter: 1, text: 'Repair the Aegis-9: upgrade Command HQ to Lv.2', intro: 'o_hq2',   check: s => getHqLvl(s) >= 2,            reward: { reg: 400, hel: 250, xeno: 10 } }
+  { id: 'solar',     chapter: 1, text: 'Build a Solar Array to restore power',           intro: 'o_solar',     check: s => countB(s, 'solar') >= 1,     reward: { reg: 150, hel: 80 } },
+  { id: 'extractor', chapter: 1, text: 'Build a Regolith Extractor',                     intro: 'o_extractor', check: s => countB(s, 'extractor') >= 1, reward: { reg: 120, hel: 60 } },
+  { id: 'biodome',   chapter: 1, text: 'Build a Bio-Dome to restore oxygen',             intro: 'o_biodome',   check: s => countB(s, 'biodome') >= 1,   reward: { reg: 150, hel: 80 } },
+  { id: 'wrecks',    chapter: 1, text: 'Salvage 3 pieces of crash wreckage',             intro: 'o_wrecks',    check: s => (s.story.wrecks || 0) >= 3,  reward: { reg: 150, hel: 100 } },
+  { id: 'relic',     chapter: 1, text: 'Excavate an Alien Relic',                        intro: 'o_relic',     check: s => (s.story.logs || 0) >= 1,    reward: { reg: 150, xeno: 6 } },
+  { id: 'refinery',  chapter: 1, text: 'Build a Helium-3 Refinery',                      intro: 'o_refinery',  check: s => countB(s, 'refinery') >= 1,  reward: { reg: 200, hel: 100 } },
+  { id: 'laser',     chapter: 1, text: 'Build a Laser Cannon for defense',               intro: 'o_laser',     check: s => countB(s, 'laser') >= 1,     reward: { reg: 250, hel: 150, xeno: 3 } },
+  { id: 'hq2',       chapter: 1, text: 'Repair the Aegis-9: upgrade Command HQ to Lv.2', intro: 'o_hq2',       check: s => getHqLvl(s) >= 2,            reward: { reg: 400, hel: 250, xeno: 10 } },
+
+  // Chapter 2 — Counter-Offensive (Defense Waves, Alien Tech & 3 Dark Side Lunar Outposts)
+  { id: 'defend1',   chapter: 2, text: 'Survive your first Xylar Defense Wave',          intro: 'o_defend1',   check: s => ((s.defense && s.defense.wins) || 0) >= 1, reward: { reg: 350, hel: 220, xeno: 8 } },
+  { id: 'alientech', chapter: 2, text: 'Research an Alien Tech upgrade in Research Lab', intro: 'o_alientech', check: s => Object.values(s.alienTech || {}).some(v => v >= 1), reward: { reg: 400, hel: 300, xeno: 6 } },
+  { id: 'outpost1',  chapter: 2, text: 'Conquer Dark Side Relay Alpha (1/3)',            intro: 'o_outpost1',  check: s => !!(s.planets.lunar_relay && s.planets.lunar_relay.stars >= 1), reward: { reg: 500, hel: 350, xeno: 8 } },
+  { id: 'outpost2',  chapter: 2, text: 'Conquer Tycho Xylar Foundry (2/3)',              intro: null,          check: s => !!(s.planets.lunar_pit && s.planets.lunar_pit.stars >= 1),     reward: { reg: 700, hel: 500, xeno: 10 } },
+  { id: 'outpost3',  chapter: 2, text: "Destroy Krall's Listening Spire (3/3)",          intro: 'o_outpost3',  check: s => !!(s.planets.lunar_spire && s.planets.lunar_spire.stars >= 1), reward: { reg: 1100, hel: 850, xeno: 18 } }
 ];
 
 export function currentObjective() { return OBJECTIVES[state.story.objIdx] || null; }
@@ -102,6 +143,7 @@ export function claimObjective() {
   emit('sfx', 'fanfare');
   const parts = Object.entries(o.reward).map(([k, v]) => `+${v}${k === 'reg' ? '⛏' : k === 'hel' ? '⚗' : '💠'}`);
   notify(`Objective complete! ${parts.join(' ')}`, 'var(--green)');
+  if (o.id === 'outpost3') playDialogue('act1_complete');
   emit('changed');
   return true;
 }
@@ -128,9 +170,9 @@ const TIPS = [
   { text: 'A Lunar Plaza boosts nearby collectors by 25%.', when: s => countB(s, 'plaza') === 0 && getHqLvl(s) >= 1 },
   { text: 'Power shortages slow production. Keep an eye on the ⚡ meter.', when: () => true },
   { text: 'An Engineering Bay adds another engineer drone, so you can build more at once.', when: s => countB(s, 'engbay') === 0 },
-  { text: 'Alien relics are the only reliable source of Xeno-Cores right now. Dig them up.', when: s => s.obstacles.some(o => o.kind === 'relic') },
+  { text: 'Alien relics are the only reliable source of Xeno-Cores early on. Dig them up.', when: s => s.obstacles.some(o => o.kind === 'relic') },
   { text: 'Upgraded buildings change appearance: scrap, then white modules, then alien-hybrid tech.', when: () => true },
-  { text: 'Walls are cheap and absorb a lot of fire. Place them in front of your turrets.', when: s => countB(s, 'laser') > 0 && countB(s, 'wall') < 4 }
+  { text: 'Walls block ground aliens during Defense Waves, while Laser & Railgun turrets shoot down Dropships!', when: s => countB(s, 'laser') > 0 }
 ];
 export function pickTip() {
   const ok = TIPS.filter(t => t.when(state));
@@ -159,13 +201,13 @@ export function playDialogue(id, again = false) {
 export function updateStory() {
   if (!session.started || session.mode !== 'city') return;
   const o = currentObjective();
-  if (o && state.story.introSeen) playDialogue(o.intro);
+  if (o && o.intro && state.story.introSeen) playDialogue(o.intro);
 }
 
 // Event-driven triggers
 on('obstacleCleared', o => {
   if (o.kind !== 'relic') return;
-  const idx = state.story.logs; // index of newly unlocked log
+  const idx = state.story.logs;
   state.story.logs++;
   if (LORE[idx]) emit('loreUnlocked', LORE[idx]);
   if (idx === 0) playDialogue('krall1');
@@ -174,6 +216,17 @@ on('buildingDone', b => {
   if (b.type === 'laser') playDialogue('krall2');
   if (b.type === 'hq' && b.level >= 2) playDialogue('hq2');
   if (b.type === 'heropad') playDialogue('heropad');
+});
+on('defenseFinished', def => {
+  if (def.victory) {
+    if (def.waveNum === 1) playDialogue('wave1_win');
+    else if (def.waveNum >= 3) playDialogue('wave3_dropship');
+  } else {
+    playDialogue('defense_defeat', true);
+  }
+});
+on('planetConquered', p => {
+  if (p.id === 'lunar_relay') playDialogue('krall_outpost_fall');
 });
 
 // ---------------------------------------------------------------------------

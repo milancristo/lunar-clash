@@ -3,7 +3,7 @@
    debris/relic clearing, passive production and galactic tribute.
    Pure game logic: talks to the UI only through the event bus.
    ============================================================================ */
-import { GRID, BDEF, OBSTACLES, HERO_SUIT } from './config.js';
+import { GRID, BDEF, OBSTACLES, HERO_SUIT, ALIEN_TECH } from './config.js';
 import { state, session, emit, notify, addXP, addResources, canAfford, spend, getHqLvl, getPower, getStorageCaps, getBuilderStats, countB, hasHeroPad } from './state.js';
 import { burst, floater, addRing, render } from './renderer.js';
 import { scene } from './entities.js';
@@ -146,6 +146,44 @@ export function upgradeHeroSuit() {
   return true;
 }
 
+/** Research a reverse-engineered Xylar Alien Tech upgrade using Xeno-Cores. */
+export function researchAlienTech(techId) {
+  const tech = ALIEN_TECH[techId];
+  if (!tech) return false;
+  if (countB(state, 'lab') === 0) {
+    emit('sfx', 'error');
+    notify('Build a Research Lab first!', 'var(--danger)');
+    return false;
+  }
+  const cur = (state.alienTech && state.alienTech[techId]) || 0;
+  if (cur >= tech.maxLvl) return false;
+  const cost = tech.costs[cur];
+  if (state.xeno < cost) {
+    emit('sfx', 'error');
+    notify(`Need ${cost} Xeno-Cores to research ${tech.name}!`, 'var(--danger)');
+    return false;
+  }
+  state.xeno -= cost;
+  state.alienTech[techId] = cur + 1;
+  addXP(55);
+  const lab = state.buildings.find(b => b.type === 'lab') || { gx: 10, gy: 10 };
+  burst(lab.gx + 1, lab.gy + 1, '#2dd4bf', 20);
+  addRing(lab.gx + 1, lab.gy + 1, 3.0, '#2dd4bf', 0.75);
+  floater(lab.gx + 1, lab.gy + 1, `${tech.icon} ${tech.name} LV.${cur + 1}!`, '#2dd4bf');
+  emit('sfx', 'upgrade');
+  notify(`💠 Alien Tech researched: ${tech.name} (Lv.${cur + 1})!`, 'var(--xeno)');
+  emit('alienTechResearched', techId, cur + 1);
+  emit('changed');
+  return true;
+}
+
+/** Add Alien Threat unless the base is currently under post-defeat Orbital Shield grace. */
+export function addThreat(amount) {
+  if (!state.defense) state.defense = { threat: 0, wave: 0, wins: 0, shieldUntil: 0 };
+  if (Date.now() < (state.defense.shieldUntil || 0)) return;
+  state.defense.threat = Math.min(100, (state.defense.threat || 0) + amount);
+}
+
 // ---------------------------------------------------------------------------
 // Collection
 // ---------------------------------------------------------------------------
@@ -220,7 +258,7 @@ export function tickCity(dt, planets) {
       addXP(25);
       const cx = b.gx + BDEF[b.type].size / 2, cy = b.gy + BDEF[b.type].size / 2;
       burst(cx, cy, b.level >= 4 ? '#2dd4bf' : '#34d399', 16);
-      if (b.level > 1) addRing(cx, cy, 2.4, b.level >= 4 ? '#2dd4bf' : '#38bdf8', 0.65);
+      if (b.level > 1) { addRing(cx, cy, 2.4, b.level >= 4 ? '#2dd4bf' : '#38bdf8', 0.65); addThreat(6); }
       notify(`${BDEF[b.type].name} ${b.level > 1 ? `upgraded to Lv.${b.level}` : 'construction complete'}!`, 'var(--green)');
       emit('sfx', b.level > 1 ? 'upgrade' : 'fanfare');
       emit('buildingDone', b);
@@ -233,6 +271,12 @@ export function tickCity(dt, planets) {
       b.stored = Math.min(d.cap * b.level, (b.stored || 0) + (d.prodReg || d.prodHel) * b.level * eff * (nearPlaza ? 1.25 : 1) * dt);
     }
   });
+
+  // Passive Alien Threat buildup as the colony expands
+  if (state.buildings.length > 1 && epoch >= (state.defense.shieldUntil || 0)) {
+    const rate = 0.22 + getHqLvl(state) * 0.14 + state.buildings.length * 0.025;
+    state.defense.threat = Math.min(100, (state.defense.threat || 0) + rate * dt);
+  }
 
   for (let i = state.obstacles.length - 1; i >= 0; i--) {
     const o = state.obstacles[i];

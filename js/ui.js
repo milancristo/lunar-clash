@@ -1,20 +1,22 @@
 /* ============================================================================
-   ui.js — all DOM work: HUD, modals (Shop, Army, Hero Exo-Suit, Lab, Galaxy,
-   Logs), action bar, Orbital Lighting toggle, dialogue box, toasts, ARIA tips
-   / Krall comms, and Raid HUD with Hero & Orbital Overdrive controls.
+   ui.js — all DOM work: HUD, Alien Threat Meter, modals (Shop, Army, Hero
+   Exo-Suit, Human/Alien Research Lab, Galaxy, Logs), action bar, Orbital
+   Lighting toggle, dialogue box, toasts, ARIA tips / Krall comms, and
+   Raid + Home-Base Defense Wave HUDs.
    ============================================================================ */
-import { BDEF, TROOPS, HERO_SUIT, PLANETS, DEPTS, OBSTACLES, RESOURCES, buildingLabel } from './config.js';
-import { state, session, on, saveGame, countB, getHqLvl, hasHeroPad, getHeroStats, totalArmy, getArmyUsed, getArmyCap, getStorageCaps, getPower, getPopCap, getBuilderStats, addXP } from './state.js';
+import { BDEF, TROOPS, HERO_SUIT, ALIEN_TECH, PLANETS, DEPTS, OBSTACLES, RESOURCES, buildingLabel } from './config.js';
+import { state, session, on, saveGame, countB, getHqLvl, hasHeroPad, getHeroStats, getAlienTechLvl, getXenoYieldMult, totalArmy, getArmyUsed, getArmyCap, getStorageCaps, getPower, getPopCap, getBuilderStats, addXP } from './state.js';
 import { SFX } from './audio.js';
 import { zoomBy, recenterCamera } from './isoMath.js';
 import { scene } from './entities.js';
-import { startPlacing, startMoving, cancelPlacement, collectBuilding, collectAll, startUpgrade, upgradeInfo, rushBuild, rushCost, rushClear, startClear, placementBlocker, claimTribute, upgradeHeroSuit } from './city.js';
-import { startPlanetRaid, selectTroop, triggerOrbitalOverdrive, finishRaid, closeRaid } from './combat.js';
+import { startPlacing, startMoving, cancelPlacement, collectBuilding, collectAll, startUpgrade, upgradeInfo, rushBuild, rushCost, rushClear, startClear, placementBlocker, claimTribute, upgradeHeroSuit, researchAlienTech } from './city.js';
+import { startPlanetRaid, selectTroop, triggerOrbitalOverdrive, finishRaid, closeRaid, startDefenseWave, finishDefense, closeDefense } from './combat.js';
 import { SPEAKERS, DIALOGUES, LORE, OBJECTIVES, CHAPTERS, currentObjective, objectiveDone, claimObjective } from './story.js';
 import { drawPortrait } from './portraits.js';
 
 const $ = id => document.getElementById(id);
 let activeDept = 'civic';
+let activeLabTab = 'human'; // 'human' | 'alien'
 
 // ---------------------------------------------------------------------------
 // Toasts & modals
@@ -39,7 +41,6 @@ export function openModal(id) {
 }
 export function closeModal(id) { $(id).classList.remove('open'); }
 
-/** Sync mute & orbital lighting toggle button icons with current settings. */
 export function syncUtilityButtons() {
   const eclipse = state.settings && state.settings.lighting === 'eclipse';
   const lBtn = $('btn-lighting');
@@ -53,7 +54,7 @@ export function syncUtilityButtons() {
 }
 
 // ---------------------------------------------------------------------------
-// HUD
+// HUD (Resources, Stats, Campaign Objectives, Alien Threat Meter)
 // ---------------------------------------------------------------------------
 export function updateHUD() {
   const caps = getStorageCaps(state);
@@ -76,27 +77,50 @@ export function updateHUD() {
 
   // Objective tracker
   const box = $('mission-box');
-  if (session.mode !== 'city') { box.style.display = 'none'; return; }
+  const tBox = $('threat-box');
+  if (session.mode !== 'city') {
+    box.style.display = 'none';
+    if (tBox) tBox.style.display = 'none';
+    return;
+  }
   box.style.display = 'block';
   const o = currentObjective();
   if (!o) {
-    $('m-tag').textContent = '📡 CHAPTER 1 COMPLETE';
-    $('m-desc').textContent = hasHeroPad(state)
-      ? 'Upgrade Vance’s Exo-Suit & fortify for Xylar raids.'
-      : 'Build a Hero Pad (HQ Lv.2) to equip Commander Vance!';
+    $('m-tag').textContent = '📡 ACT 1 COMPLETE • MOON LIBERATED';
+    $('m-desc').textContent = 'Solar System & Quantum Jumpgate sectors await next!';
     $('m-rew').textContent = ''; $('btn-claim-m').style.display = 'none'; box.classList.remove('done');
-    return;
+  } else {
+    const done = objectiveDone(), ch = CHAPTERS.find(c => c.id === o.chapter);
+    $('m-tag').textContent = `📡 ${ch ? ch.title.toUpperCase() : 'OBJECTIVE'} • ${state.story.objIdx + 1}/${OBJECTIVES.length}`;
+    $('m-desc').textContent = o.text;
+    $('m-rew').textContent = 'Reward: ' + Object.entries(o.reward).map(([k, v]) => `+${v}${RESOURCES[k].icon}`).join(' ');
+    $('btn-claim-m').style.display = done ? 'inline-flex' : 'none';
+    box.classList.toggle('done', done);
   }
-  const done = objectiveDone(), ch = CHAPTERS.find(c => c.id === o.chapter);
-  $('m-tag').textContent = `📡 ${ch ? ch.title.toUpperCase() : 'OBJECTIVE'} • ${state.story.objIdx + 1}/${OBJECTIVES.length}`;
-  $('m-desc').textContent = o.text;
-  $('m-rew').textContent = 'Reward: ' + Object.entries(o.reward).map(([k, v]) => `+${v}${RESOURCES[k].icon}`).join(' ');
-  $('btn-claim-m').style.display = done ? 'inline-flex' : 'none';
-  box.classList.toggle('done', done);
+
+  // Alien Threat Meter & Intercept Raid button
+  if (tBox && state.defense) {
+    tBox.style.display = 'block';
+    const now = Date.now();
+    const shieldRem = Math.max(0, Math.ceil(((state.defense.shieldUntil || 0) - now) / 1000));
+    const threat = Math.round(state.defense.threat || 0);
+    const nextW = (state.defense.wave || 0) + 1;
+    if (shieldRem > 0) {
+      const m = Math.floor(shieldRem / 60), s = shieldRem % 60;
+      $('threat-lbl').innerHTML = `🛡️ SHIELD GRACE • <strong id="threat-val">${m}:${s < 10 ? '0' : ''}${s}</strong>`;
+      $('threat-fill').style.width = '100%';
+      $('threat-fill').className = 'threat-fill shield';
+    } else {
+      $('threat-lbl').innerHTML = `👾 XYLAR THREAT (W${nextW}) • <strong id="threat-val">${threat}%</strong>`;
+      $('threat-fill').style.width = `${threat}%`;
+      $('threat-fill').className = 'threat-fill';
+    }
+    tBox.classList.toggle('high', shieldRem === 0 && threat >= 80);
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Shop / Army / Hero Exo-Suit / Lab / Galaxy / Logs
+// Shop / Army / Hero Exo-Suit / Lab (Human + Alien Tech) / Galaxy / Logs
 // ---------------------------------------------------------------------------
 function costsHtml(d) {
   return `${d.costReg ? `<span style="color:var(--gold)">⛏ ${d.costReg}</span>` : ''}
@@ -133,7 +157,6 @@ function renderArmyModal() {
   const used = getArmyUsed(state), cap = getArmyCap(state);
   $('m-army-cap').textContent = `${used} / ${cap}`;
 
-  // Hero Pad summary banner inside Army modal
   const banner = $('army-hero-banner');
   const padBuilt = hasHeroPad(state);
   const suit = getHeroStats(state);
@@ -156,16 +179,20 @@ function renderArmyModal() {
   const grid = $('army-cards'); grid.innerHTML = '';
   const hasBar = countB(state, 'barracks') > 0, hq = getHqLvl(state);
   Object.entries(TROOPS).forEach(([key, t]) => {
-    const lvl = state.troopLvl[key] || 1, mult = 1 + (lvl - 1) * 0.25;
-    const locked = !hasBar || hq < t.reqHq, full = used + t.space > cap, afford = state.hel >= t.costHel;
-    const card = document.createElement('div'); card.className = 'card';
+    const lvl = state.troopLvl[key] || 1;
+    const techBonus = key === 'phase' ? Math.max(0, getAlienTechLvl(state, 'phaseTroopers') - 1) : 0;
+    const mult = 1 + (lvl - 1 + techBonus) * 0.25;
+    const needTech = t.reqTech && getAlienTechLvl(state, t.reqTech) < 1;
+    const locked = !hasBar || hq < t.reqHq || needTech;
+    const full = used + t.space > cap, afford = state.hel >= t.costHel;
+    const card = document.createElement('div'); card.className = `card ${t.phaseWalk ? 'alien-card' : ''}`;
     card.innerHTML = `
       <div><div class="card-h"><span>${t.icon} ${t.name} <small style="color:var(--gem)">Lv.${lvl}</small></span><span style="color:var(--gold)">x${state.army[key] || 0}</span></div>
       <div class="card-d">${t.desc}</div>
       <div style="font-size:11px; color:#cbd5e1; margin-top:4px;">HP: ${Math.round(t.hp * mult)} • DMG: ${Math.round(t.dmg * mult)} • Space: ${t.space}</div></div>
       <div><div class="costs" style="margin-bottom:8px;"><span style="color:var(--helium)">⚗ ${t.costHel} Helium-3</span></div>
       <button class="btn btn-sm btn-purple" style="width:100%; justify-content:center;" ${locked || full || !afford ? 'disabled' : ''}>
-      ${!hasBar ? 'Build Barracks' : hq < t.reqHq ? `Need HQ Lv.${t.reqHq}` : full ? 'Camps Full' : !afford ? 'Need Helium-3' : 'Train Unit'}</button></div>`;
+      ${!hasBar ? 'Build Barracks' : needTech ? 'Research Phase Troopers' : hq < t.reqHq ? `Need HQ Lv.${t.reqHq}` : full ? 'Camps Full' : !afford ? 'Need Helium-3' : 'Train Unit'}</button></div>`;
     card.querySelector('button').onclick = () => {
       state.hel -= t.costHel; state.army[key] = (state.army[key] || 0) + 1;
       SFX.build(); updateHUD(); renderArmyModal();
@@ -187,7 +214,7 @@ function renderHeroModal() {
       <div style="flex:1; min-width:0;">
         <div style="font-size:11px; font-weight:800; color:var(--xeno); letter-spacing:0.8px; text-transform:uppercase;">EXO-SUIT MK.${cur.lvl} / 5</div>
         <div style="font-size:17px; font-weight:900; color:${cur.color}; margin-top:2px;">${cur.name}</div>
-        <div style="font-size:12px; color:var(--muted); margin-top:4px;">Persistent Hero Unit — deploys once per planetary raid and recovers automatically after battle.</div>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">Persistent Hero Unit — deploys in planetary raids &amp; actively defends your Lunar Base.</div>
       </div>
     </div>
     <div class="hero-stats-grid">
@@ -197,11 +224,11 @@ function renderHeroModal() {
       <div class="hero-stat"><span class="lbl">Speed</span><strong>${cur.speed.toFixed(2)}${next ? ` <small>→ ${next.speed.toFixed(2)}</small>` : ''}</strong></div>
     </div>
     <div class="overdrive-card">
-      <div style="font-weight:900; font-size:13px; color:var(--xeno);">⚡ Active Raid Ability: Orbital Overdrive</div>
+      <div style="font-weight:900; font-size:13px; color:var(--xeno);">⚡ Active Ability: Orbital Overdrive (Raids &amp; Base Defense)</div>
       <div style="font-size:12px; color:#cbd5e1; margin-top:4px; line-height:1.45;">
         Surrounds Commander Vance and nearby allies (radius <strong>${cur.overdrive.radius}</strong> tiles) with a <strong>+${cur.overdrive.shield}</strong> energy shield,
         <strong>+${Math.round((cur.overdrive.fireMult - 1) * 100)}%</strong> fire rate, and <strong>+${Math.round((cur.overdrive.speedMult - 1) * 100)}%</strong> speed for <strong>${cur.overdrive.duration}s</strong>
-        (Cooldown: ${cur.overdrive.cooldown}s).
+        (supercharges base turrets on defense!).
       </div>
     </div>
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:4px;">
@@ -213,28 +240,65 @@ function renderHeroModal() {
 
   const upBtn = body.querySelector('#btn-upgrade-hero');
   if (upBtn) {
-    upBtn.onclick = () => {
-      if (upgradeHeroSuit()) renderHeroModal();
-    };
+    upBtn.onclick = () => { if (upgradeHeroSuit()) renderHeroModal(); };
   }
 }
 
 function renderLabModal() {
-  const grid = $('lab-cards'); grid.innerHTML = '';
-  Object.entries(TROOPS).forEach(([key, t]) => {
-    const lvl = state.troopLvl[key] || 1, cost = Math.round(250 * Math.pow(1.8, lvl - 1)), maxed = lvl >= 5, afford = state.hel >= cost;
-    const card = document.createElement('div'); card.className = 'card';
-    card.innerHTML = `
-      <div><div class="card-h"><span>${t.icon} ${t.name}</span><span style="color:var(--gem)">Lv.${lvl} → ${lvl + 1}</span></div>
-      <div class="card-d">Permanently boosts ${t.name} HP &amp; damage by +25%.</div></div>
-      <div><div class="costs" style="margin-bottom:8px;"><span style="color:var(--helium)">⚗ ${cost} Helium-3</span></div>
-      <button class="btn btn-sm btn-cyan" style="width:100%; justify-content:center;" ${maxed || !afford ? 'disabled' : ''}>${maxed ? 'Max Level' : !afford ? 'Need Helium-3' : 'Research Upgrade'}</button></div>`;
-    card.querySelector('button').onclick = () => {
-      state.hel -= cost; state.troopLvl[key] = lvl + 1; addXP(35);
-      SFX.upgrade(); toast(`${t.name} upgraded to Lv.${lvl + 1}!`); updateHUD(); renderLabModal(); saveGame();
-    };
-    grid.appendChild(card);
+  const tabs = $('lab-tabs'); tabs.innerHTML = '';
+  [
+    { id: 'human', label: '🔬 Human Tech (Helium-3)' },
+    { id: 'alien', label: '💠 Alien Tech (Xeno-Cores)' }
+  ].forEach(tb => {
+    const b = document.createElement('button');
+    b.className = `tab-btn ${activeLabTab === tb.id ? 'active' : ''}`;
+    b.textContent = tb.label;
+    b.onclick = () => { activeLabTab = tb.id; SFX.click(); renderLabModal(); };
+    tabs.appendChild(b);
   });
+
+  const grid = $('lab-cards'); grid.innerHTML = '';
+  if (activeLabTab === 'human') {
+    Object.entries(TROOPS).forEach(([key, t]) => {
+      if (t.reqTech && getAlienTechLvl(state, t.reqTech) < 1) return;
+      const lvl = state.troopLvl[key] || 1, cost = Math.round(250 * Math.pow(1.8, lvl - 1)), maxed = lvl >= 5, afford = state.hel >= cost;
+      const card = document.createElement('div'); card.className = 'card';
+      card.innerHTML = `
+        <div><div class="card-h"><span>${t.icon} ${t.name}</span><span style="color:var(--gem)">Lv.${lvl} → ${maxed ? 'MAX' : lvl + 1}</span></div>
+        <div class="card-d">Permanently boosts ${t.name} HP &amp; damage by +25%.</div></div>
+        <div><div class="costs" style="margin-bottom:8px;"><span style="color:var(--helium)">⚗ ${cost} Helium-3</span></div>
+        <button class="btn btn-sm btn-cyan" style="width:100%; justify-content:center;" ${maxed || !afford ? 'disabled' : ''}>${maxed ? 'Max Level' : !afford ? 'Need Helium-3' : 'Research Upgrade'}</button></div>`;
+      card.querySelector('button').onclick = () => {
+        state.hel -= cost; state.troopLvl[key] = lvl + 1; addXP(35);
+        SFX.upgrade(); toast(`${t.name} upgraded to Lv.${lvl + 1}!`); updateHUD(); renderLabModal(); saveGame();
+      };
+      grid.appendChild(card);
+    });
+  } else {
+    Object.values(ALIEN_TECH).forEach(tech => {
+      const lvl = getAlienTechLvl(state, tech.id);
+      const maxed = lvl >= tech.maxLvl;
+      const cost = maxed ? 0 : tech.costs[lvl];
+      const afford = state.xeno >= cost;
+      const card = document.createElement('div'); card.className = 'card alien-card';
+      card.innerHTML = `
+        <div>
+          <div class="card-h"><span>${tech.icon} ${tech.name}</span><span style="color:var(--xeno)">Lv.${lvl}/${tech.maxLvl}</span></div>
+          <div class="card-d">${tech.desc}</div>
+          <div style="font-size:11px; color:var(--xeno); font-weight:700; margin-top:6px;">${tech.effect(lvl)}</div>
+        </div>
+        <div>
+          <div class="costs" style="margin-bottom:8px;">${maxed ? '<span style="color:var(--green)">★ FULLY REVERSE-ENGINEERED</span>' : `<span style="color:var(--xeno)">💠 ${cost} Xeno-Cores</span>`}</div>
+          <button class="btn btn-sm btn-cyan" style="width:100%; justify-content:center;" ${maxed || !afford ? 'disabled' : ''}>
+            ${maxed ? 'Max Level' : !afford ? `Need ${cost} Xeno-Cores` : lvl === 0 ? 'Reverse-Engineer' : `Upgrade to Lv.${lvl + 1}`}
+          </button>
+        </div>`;
+      card.querySelector('button').onclick = () => {
+        if (researchAlienTech(tech.id)) renderLabModal();
+      };
+      grid.appendChild(card);
+    });
+  }
 }
 
 function renderGalaxyModal() {
@@ -245,9 +309,12 @@ function renderGalaxyModal() {
   } else banner.style.display = 'none';
   const grid = $('galaxy-cards'); grid.innerHTML = '';
   const hasPort = countB(state, 'starport') > 0, hq = getHqLvl(state);
+  const xenoMult = getXenoYieldMult(state);
   PLANETS.forEach(p => {
     const rec = state.planets[p.id] || { stars: 0 };
-    const locked = !hasPort || hq < p.reqHq;
+    const needPort = !p.lunar && !hasPort;
+    const locked = needPort || hq < p.reqHq;
+    const xenoRew = Math.round((p.xeno || 0) * xenoMult);
     const starsHtml = [1, 2, 3].map(i => `<span class="${rec.stars >= i ? 'lit' : ''}">★</span>`).join('');
     const card = document.createElement('div'); card.className = `planet-card ${rec.stars >= 1 ? 'conquered' : ''}`;
     card.innerHTML = `
@@ -255,8 +322,8 @@ function renderGalaxyModal() {
       <div><div style="font-weight:900; font-size:14px; color:#fff;">${p.name}</div><div style="font-size:11px; color:var(--gold); font-weight:700;">${p.tier}</div></div></div>
       <div style="display:flex; justify-content:space-between; align-items:center;"><div class="stars" style="font-size:16px;">${starsHtml}</div>
       <span style="font-size:11px; color:var(--muted);">Loot: ${p.lootReg}⛏ / ${p.lootHel}⚗</span></div>
-      <div style="font-size:11px; color:${rec.stars >= 1 ? 'var(--green)' : 'var(--muted)'};">${rec.stars >= 1 ? '✅ Conquered Colony (sending tribute)' : `First Conquest: +${p.xeno}💠 + passive tribute`}</div>
-      <button class="btn btn-sm btn-danger" style="width:100%; justify-content:center;" ${locked ? 'disabled' : ''}>${!hasPort ? 'Build Starport First' : hq < p.reqHq ? `Need HQ Lv.${p.reqHq}` : '🚀 RAID PLANET'}</button>`;
+      <div style="font-size:11px; color:${rec.stars >= 1 ? 'var(--green)' : 'var(--muted)'};">${rec.stars >= 1 ? '✅ Conquered Outpost (sending tribute)' : `First Conquest: +${xenoRew}💠 + passive tribute`}</div>
+      <button class="btn btn-sm btn-danger" style="width:100%; justify-content:center;" ${locked ? 'disabled' : ''}>${needPort ? 'Build Starport First' : hq < p.reqHq ? `Need HQ Lv.${p.reqHq}` : p.lunar ? '⚔️ RAID LUNAR OUTPOST' : '🚀 RAID PLANET'}</button>`;
     card.querySelector('button').onclick = () => {
       if (totalArmy(state) === 0 && !hasHeroPad(state)) return toast('Train troops in your Space Barracks or build a Hero Pad first!', 'var(--danger)');
       closeModal('modal-galaxy'); startPlanetRaid(p);
@@ -330,7 +397,7 @@ export function showActionBar() {
     if (b.stored >= 1) defs.push({ label: `✨ Collect (${Math.floor(b.stored)})`, cls: 'btn-green', fn: () => collectBuilding(b) });
     if (b.type === 'barracks' || b.type === 'camp') defs.push({ label: '🪖 Train Troops', cls: 'btn-purple', fn: () => openModal('modal-army') });
     if (b.type === 'heropad') defs.push({ label: `🦾 Exo-Suit (Lv.${getHeroStats(state).lvl})`, cls: 'btn-gold', fn: () => openModal('modal-hero') });
-    if (b.type === 'lab') defs.push({ label: '🔬 Research', cls: 'btn-cyan', fn: () => openModal('modal-lab') });
+    if (b.type === 'lab') defs.push({ label: '🔬 Research Lab', cls: 'btn-cyan', fn: () => openModal('modal-lab') });
     if (b.type === 'starport') defs.push({ label: '🌌 Galaxy Map', cls: 'btn-gold', fn: () => openModal('modal-galaxy') });
     const u = upgradeInfo(b);
     if (u) defs.push({
@@ -350,14 +417,14 @@ function refreshPlacementBanner() {
 }
 
 // ---------------------------------------------------------------------------
-// Raid HUD (with Hero deployment card + manual Orbital Overdrive button)
+// Raid HUD & Home-Base Defense Wave HUD
 // ---------------------------------------------------------------------------
 const CITY_HUD = ['hud-tl', 'hud-bl', 'hud-br', 'hud-tc'];
+
 function renderRaidTray() {
   const raid = session.raid; if (!raid) return;
   const wrap = $('raid-troop-cards'); wrap.innerHTML = '';
 
-  // Commander Vance Hero Card & Orbital Overdrive button
   if (raid.heroReady || raid.hero) {
     const suit = getHeroStats(state);
     const hBtn = document.createElement('button');
@@ -386,7 +453,9 @@ function renderRaidTray() {
   }
 
   Object.entries(TROOPS).forEach(([k, t]) => {
-    const cnt = raid.armyLeft[k] || 0, btn = document.createElement('button');
+    const cnt = raid.armyLeft[k] || 0;
+    if (t.reqTech && cnt <= 0 && getAlienTechLvl(state, t.reqTech) < 1) return;
+    const btn = document.createElement('button');
     btn.className = `t-card ${raid.selectedTroop === k ? 'active' : ''}`; btn.disabled = cnt <= 0;
     btn.innerHTML = `<span>${t.icon} ${t.name}</span><span class="t-cnt">${cnt}</span>`;
     btn.onclick = () => selectTroop(k);
@@ -401,6 +470,31 @@ function updateRaidHUD() {
   $('r-pct').textContent = `${raid.pct || 0}%`;
   $('r-reg').textContent = `+${raid.lootReg}`; $('r-hel').textContent = `+${raid.lootHel}`;
   [1, 2, 3].forEach(i => { $(`rs${i}`).className = raid.stars >= i ? 'lit' : ''; });
+}
+
+function updateDefenseHUD() {
+  const def = session.defense; if (!def) return;
+  $('d-wave').textContent = `Wave ${def.waveNum}`;
+  $('d-rem').textContent = `${def.remaining} / ${def.totalEnemies}`;
+  const intEl = $('d-int');
+  intEl.textContent = `${def.integrityPct}%`;
+  intEl.style.color = def.integrityPct > 60 ? 'var(--green)' : def.integrityPct > 30 ? 'var(--gold)' : 'var(--danger)';
+
+  const odBtn = $('btn-def-overdrive');
+  if (odBtn && def.hero) {
+    const alive = def.hero.hp > 0;
+    const active = def.hero.overdriveTimer > 0;
+    const ready = alive && def.overdriveCd <= 0;
+    odBtn.disabled = !ready;
+    odBtn.className = `t-card overdrive-btn ${ready ? 'ready' : active ? 'active' : ''}`;
+    odBtn.innerHTML = !alive
+      ? '<span>🦾 VANCE RECOVERING</span>'
+      : ready
+        ? '<span>⚡ ORBITAL OVERDRIVE</span>'
+        : active
+          ? `<span>⚡ OVERDRIVE ${Math.ceil(def.hero.overdriveTimer)}s</span>`
+          : `<span>⚡ RECHARGE ${Math.ceil(def.overdriveCd)}s</span>`;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -439,7 +533,6 @@ function pumpDialogue() {
   openLine();
 }
 
-// Comm bubble (ARIA tips / Krall taunts): non-blocking, auto-hides
 let commTimer = 0, commWho = 'aria';
 const commCtx = $('comm-portrait').getContext('2d');
 export function showComm(who, text, secs = 8) {
@@ -449,7 +542,6 @@ export function showComm(who, text, secs = 8) {
   commWho = who; commTimer = secs; SFX.hail();
 }
 
-/** Per-frame UI animation (typewriter, dialogue/comm/hero portraits). */
 export function updateUI(dt, now) {
   pumpDialogue();
   const t = now * 0.001;
@@ -486,7 +578,14 @@ export function initUI() {
   $('btn-collect-all').onclick = collectAll;
   $('btn-cancel-place').onclick = cancelPlacement;
   $('btn-end-raid').onclick = finishRaid;
-  $('btn-return-city').onclick = () => { closeModal('modal-result'); closeRaid(); };
+  $('btn-intercept-raid').onclick = () => { if (session.mode === 'city') startDefenseWave(); };
+  $('btn-end-defense').onclick = () => finishDefense(false);
+  $('btn-def-overdrive').onclick = () => triggerOrbitalOverdrive();
+  $('btn-return-city').onclick = () => {
+    closeModal('modal-result');
+    if (session.mode === 'defense') closeDefense();
+    else closeRaid();
+  };
   $('btn-zoom-in').onclick = () => zoomBy(1.15);
   $('btn-zoom-out').onclick = () => zoomBy(0.87);
   $('btn-recenter').onclick = recenterCamera;
@@ -514,14 +613,16 @@ export function initUI() {
     if ((e.key === ' ' || e.key === 'Enter') && dlg.open) { e.preventDefault(); advanceDialogue(); }
   });
 
-  // bus subscriptions
+  // Bus subscriptions
   on('toast', toast);
   on('selection', showActionBar);
   on('placement', refreshPlacementBanner);
   on('changed', () => { updateHUD(); showActionBar(); saveGame(); });
   on('dialogue', enqueueDialogue);
   on('loreUnlocked', l => { toast(`📜 Data log decrypted: ${l.title}`, 'var(--xeno)'); $('btn-logs').classList.add('new'); });
+
   on('raidStarted', raid => {
+    document.body.classList.add('in-combat');
     CITY_HUD.forEach(id => { $(id).style.display = 'none'; });
     $('action-bar').style.display = 'none'; $('place-banner').style.display = 'none';
     $('raid-hud-top').style.display = 'flex'; $('raid-tray').style.display = 'flex'; $('r-name').textContent = raid.planet.name;
@@ -535,12 +636,47 @@ export function initUI() {
     $('res-stars').innerHTML = [1, 2, 3].map(i => `<span class="${raid.stars >= i ? 'lit' : ''}">★</span>`).join('');
     $('res-sub').textContent = `${p.name} — ${raid.pct || 0}% destroyed`;
     $('res-det').innerHTML = `Loot: <strong style="color:var(--gold)">+${raid.lootReg} Regolith</strong> &amp; <strong style="color:var(--helium)">+${raid.lootHel} Helium-3</strong><br>
-      ${firstConq ? `<span style="color:var(--green); font-weight:800;">🌟 CONQUERED! +${p.xeno}💠 Xeno-Cores &amp; passive tribute unlocked!</span>` : ''}`;
+      ${firstConq ? `<span style="color:var(--green); font-weight:800;">🌟 CONQUERED! +${raid.xenoAward || p.xeno}💠 Xeno-Cores &amp; passive tribute unlocked!</span>` : ''}`;
     $('modal-result').classList.add('open');
   });
   on('raidClosed', () => {
+    document.body.classList.remove('in-combat');
     CITY_HUD.forEach(id => { $(id).style.display = 'flex'; });
     $('raid-hud-top').style.display = 'none'; $('raid-tray').style.display = 'none';
+    recenterCamera(); updateHUD();
+  });
+
+  on('defenseStarted', () => {
+    document.body.classList.add('in-combat');
+    CITY_HUD.forEach(id => { $(id).style.display = 'none'; });
+    $('action-bar').style.display = 'none'; $('place-banner').style.display = 'none';
+    $('defense-hud-top').style.display = 'flex'; $('defense-tray').style.display = 'flex';
+    recenterCamera(); updateDefenseHUD();
+  });
+  on('defenseUpdated', updateDefenseHUD);
+  on('defenseFinished', def => {
+    const s = def.summary;
+    if (s.victory) {
+      $('res-title').textContent = `🛡️ WAVE ${s.waveNum} REPELLED!`;
+      $('res-stars').innerHTML = '<span class="lit">★</span><span class="lit">★</span><span class="lit">★</span>';
+      $('res-sub').textContent = `Aegis Base Held (${def.integrityPct}% Integrity) — Damaged structures auto-repaired!`;
+      $('res-det').innerHTML = `Xylar Salvage Earned:<br>
+        <strong style="color:var(--xeno)">+${s.rewards.xeno}💠 Xeno-Cores</strong> •
+        <strong style="color:var(--gold)">+${s.rewards.reg}⛏</strong> •
+        <strong style="color:var(--helium)">+${s.rewards.hel}⚗</strong>`;
+    } else {
+      $('res-title').textContent = `⚠️ BASE BREACHED (WAVE ${s.waveNum})`;
+      $('res-stars').innerHTML = '<span>★</span><span>★</span><span>★</span>';
+      $('res-sub').textContent = 'Emergency Orbital Shields Active (3m Grace) — All structures auto-repaired!';
+      $('res-det').innerHTML = `Partial salvage lost: <strong style="color:var(--danger)">-${s.loss.reg}⛏ / -${s.loss.hel}⚗</strong><br>
+        <span style="color:var(--muted)">No buildings were permanently lost. Reinforce defenses &amp; walls!</span>`;
+    }
+    $('modal-result').classList.add('open');
+  });
+  on('defenseClosed', () => {
+    document.body.classList.remove('in-combat');
+    CITY_HUD.forEach(id => { $(id).style.display = 'flex'; });
+    $('defense-hud-top').style.display = 'none'; $('defense-tray').style.display = 'none';
     recenterCamera(); updateHUD();
   });
 
