@@ -1,5 +1,11 @@
 {
   "terrain": {},
-  "buildings": {},
+  "buildings": {
+    "hq_lv1": "assets/sprites/hq_lv1.webp",
+    "hq_lv2": "assets/sprites/hq_lv2.webp",
+    "biodome_lv1": "assets/sprites/biodome_lv1.webp",
+    "drill_lv1": "assets/sprites/drill_lv1.webp",
+    "turret_lv1": "assets/sprites/turret_lv1.webp"
+  },
   "units": {}
 }
