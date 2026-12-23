@@ -13,6 +13,7 @@ import { startPlacing, startMoving, cancelPlacement, collectBuilding, collectAll
 import { startPlanetRaid, selectTroop, triggerOrbitalOverdrive, finishRaid, closeRaid, startDefenseWave, finishDefense, closeDefense } from './combat.js';
 import { SPEAKERS, DIALOGUES, LORE, OBJECTIVES, CHAPTERS, currentObjective, objectiveDone, claimObjective } from './story.js';
 import { drawPortrait } from './portraits.js';
+import { cloud, signInWithGoogle, signInWithEmail, signUpWithEmail, sendPasswordReset, signOutCloud, syncNow, resolveConflict } from './cloudSave.js';
 
 const $ = id => document.getElementById(id);
 let activeDept = 'civic';
@@ -38,6 +39,7 @@ export function openModal(id) {
   if (id === 'modal-lab') renderLabModal();
   if (id === 'modal-galaxy') renderGalaxyModal();
   if (id === 'modal-logs') { renderLogs(); $('btn-logs').classList.remove('new'); }
+  if (id === 'modal-account') renderAccountModal();
 }
 export function closeModal(id) { $(id).classList.remove('open'); }
 
@@ -345,6 +347,165 @@ function renderLogs() {
 }
 
 // ---------------------------------------------------------------------------
+// Account & Cloud Sync Modal (Guest, Google, Email/Password, Conflict Choice)
+// ---------------------------------------------------------------------------
+function fmtTime(ms) {
+  if (!ms) return 'Never';
+  try { return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  catch (_) { return new Date(ms).toISOString(); }
+}
+
+const CLOUD_BADGES = {
+  guest:      { ico: '☁️', cls: '',           text: 'Guest Mode • Local Save' },
+  connecting: { ico: '☁️', cls: '',           text: 'Connecting to Cloud...' },
+  synced:     { ico: '☁️', cls: 'btn-green',  text: 'Cloud Synced' },
+  syncing:    { ico: '🔄', cls: 'btn-cyan',   text: 'Syncing Colony...' },
+  conflict:   { ico: '⚠️', cls: 'btn-gold',   text: 'Cloud Conflict — Action Needed' },
+  offline:    { ico: '📴', cls: '',           text: 'Offline • Guest Local Save' },
+  error:      { ico: '⚠️', cls: 'btn-danger', text: 'Cloud Sync Error' }
+};
+
+export function syncCloudBadges() {
+  const b = CLOUD_BADGES[cloud.status] || CLOUD_BADGES.guest;
+  const hudBtn = $('btn-account');
+  if (hudBtn) {
+    hudBtn.textContent = b.ico;
+    hudBtn.className = `btn btn-sm ${b.cls}`.trim();
+    hudBtn.title = cloud.user ? `${cloud.user.displayName} • ${b.text}` : `Account / Cloud Sync (${b.text})`;
+  }
+  const pill = $('title-cloud-status');
+  if (pill) {
+    pill.textContent = cloud.user ? `☁️ ${cloud.user.displayName} • ${b.text}` : b.text;
+    pill.className = `title-cloud-pill ${cloud.status}`;
+  }
+  if ($('modal-account') && $('modal-account').classList.contains('open')) {
+    renderAccountModal();
+  }
+}
+
+function renderAccountModal(msg = '', msgType = '') {
+  const body = $('account-body');
+  if (!body) return;
+  const b = CLOUD_BADGES[cloud.status] || CLOUD_BADGES.guest;
+
+  // 1. Conflict Resolution View (both Cloud and Local saves exist and differ)
+  if (cloud.pendingConflict) {
+    const { cloudDoc, localMeta } = cloud.pendingConflict;
+    body.innerHTML = `
+      <div class="cloud-status-row conflict">
+        <strong>⚠️ Save Conflict Detected</strong>
+        <span>Both a Cloud City and a Local City were found. Choose which colony to keep:</span>
+      </div>
+      <div class="conflict-grid">
+        <div class="card alien-card">
+          <div>
+            <div class="card-h"><span>☁️ Cloud City</span><span style="color:var(--xeno)">HQ Lv.${cloudDoc.hqLevel}</span></div>
+            <div class="card-d">Last saved:<br><strong>${fmtTime(cloudDoc.savedAt)}</strong></div>
+          </div>
+          <button class="btn btn-sm btn-cyan" id="btn-choose-cloud" style="width:100%; justify-content:center;">Load Cloud City</button>
+        </div>
+        <div class="card">
+          <div>
+            <div class="card-h"><span>💾 Local City</span><span style="color:var(--gold)">HQ Lv.${localMeta.hqLevel}</span></div>
+            <div class="card-d">Last saved:<br><strong>${fmtTime(localMeta.savedAt)}</strong></div>
+          </div>
+          <button class="btn btn-sm btn-gold" id="btn-choose-local" style="width:100%; justify-content:center;">Keep &amp; Upload Local City</button>
+        </div>
+      </div>`;
+    body.querySelector('#btn-choose-cloud').onclick = async () => {
+      await resolveConflict('cloud');
+      closeModal('modal-account');
+    };
+    body.querySelector('#btn-choose-local').onclick = async () => {
+      await resolveConflict('local');
+      renderAccountModal('Local colony uploaded to cloud!', 'ok');
+    };
+    return;
+  }
+
+  // 2. Signed-In Commander View
+  if (cloud.user) {
+    body.innerHTML = `
+      <div class="cloud-profile">
+        <div class="cloud-avatar">👨‍🚀</div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-weight:900; font-size:15px; color:#fff; overflow:hidden; text-overflow:ellipsis;">${cloud.user.displayName}</div>
+          <div style="font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis;">${cloud.user.email || 'Connected Account'}</div>
+          <div style="margin-top:6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="cloud-badge ${cloud.status}">${b.ico} ${b.text}</span>
+            <span style="font-size:11px; color:var(--muted);">Last sync: ${fmtTime(cloud.lastSyncedAt)}</span>
+          </div>
+        </div>
+      </div>
+      ${msg || cloud.error ? `<div class="auth-msg ${msgType || (cloud.error ? 'err' : 'ok')}">${msg || cloud.error}</div>` : ''}
+      <div style="font-size:12px; color:var(--muted); line-height:1.45;">
+        Your colony auto-syncs to <code>saves/${cloud.user.uid.slice(0, 8)}…</code> every 20 seconds and immediately after builds, relics, upgrades, and battles.
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-cyan" id="btn-cloud-sync-now" style="flex:1; justify-content:center;" ${cloud.offline ? 'disabled' : ''}>🔄 Sync Now</button>
+        <button class="btn btn-danger" id="btn-cloud-signout" style="justify-content:center;">Sign Out</button>
+      </div>`;
+    body.querySelector('#btn-cloud-sync-now').onclick = async () => {
+      const ok = await syncNow(true);
+      renderAccountModal(ok ? 'Colony synced to cloud!' : (cloud.error || 'Sync failed.'), ok ? 'ok' : 'err');
+    };
+    body.querySelector('#btn-cloud-signout').onclick = async () => {
+      await signOutCloud();
+      renderAccountModal();
+    };
+    return;
+  }
+
+  // 3. Guest / Sign-In View
+  const disabledAttr = cloud.offline ? 'disabled' : '';
+  body.innerHTML = `
+    <div class="cloud-status-row ${cloud.offline ? 'offline' : ''}">
+      <strong>${cloud.offline ? '📴 Offline / Cloud Unavailable' : '👤 Playing as Guest (Local Save)'}</strong>
+      <span>${cloud.offline ? 'Your colony is safely saved locally in this browser. Cloud sync will resume when online.' : 'Sign in to sync your Lunar Colony across devices and browsers.'}</span>
+    </div>
+    ${msg || cloud.error ? `<div class="auth-msg ${msgType || (cloud.error ? 'err' : 'ok')}">${msg || cloud.error}</div>` : ''}
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      <button class="btn btn-green" id="btn-guest-continue" style="width:100%; justify-content:center;">Continue as Guest (Local Save)</button>
+      <button class="btn btn-cyan" id="btn-google-signin" style="width:100%; justify-content:center;" ${disabledAttr}>🔵 Sign in with Google</button>
+    </div>
+    <div class="auth-divider"><span>OR EMAIL &amp; PASSWORD</span></div>
+    <form id="auth-email-form" class="auth-form">
+      <input type="email" id="auth-email" class="auth-input" placeholder="Commander email" autocomplete="email" required ${disabledAttr}>
+      <input type="password" id="auth-pass" class="auth-input" placeholder="Password (6+ chars)" autocomplete="current-password" minlength="6" required ${disabledAttr}>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="submit" class="btn btn-purple" id="btn-email-signin" style="flex:1; justify-content:center;" ${disabledAttr}>Sign In</button>
+        <button type="button" class="btn btn-gold" id="btn-email-signup" style="flex:1; justify-content:center;" ${disabledAttr}>Sign Up</button>
+      </div>
+      <button type="button" class="btn-link" id="btn-email-reset" ${disabledAttr}>Forgot Password? Send Reset Email</button>
+    </form>`;
+
+  body.querySelector('#btn-guest-continue').onclick = () => {
+    SFX.click();
+    closeModal('modal-account');
+  };
+  body.querySelector('#btn-google-signin').onclick = async () => {
+    const res = await signInWithGoogle();
+    if (!res.ok) renderAccountModal(res.error, 'err');
+  };
+  const emailEl = body.querySelector('#auth-email');
+  const passEl = body.querySelector('#auth-pass');
+  body.querySelector('#auth-email-form').onsubmit = async e => {
+    e.preventDefault();
+    const res = await signInWithEmail(emailEl.value, passEl.value);
+    if (!res.ok) renderAccountModal(res.error, 'err');
+  };
+  body.querySelector('#btn-email-signup').onclick = async () => {
+    if (!emailEl.value || !passEl.value) return renderAccountModal('Enter both email and password to sign up.', 'err');
+    const res = await signUpWithEmail(emailEl.value, passEl.value);
+    if (!res.ok) renderAccountModal(res.error, 'err');
+  };
+  body.querySelector('#btn-email-reset').onclick = async () => {
+    const res = await sendPasswordReset(emailEl.value);
+    renderAccountModal(res.ok ? 'Password reset email sent! Check your inbox.' : res.error, res.ok ? 'ok' : 'err');
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Action bar (selected building / obstacle) and placement banner
 // ---------------------------------------------------------------------------
 let barSig = '';
@@ -575,6 +736,8 @@ export function initUI() {
   $('btn-open-army').onclick = () => openModal('modal-army');
   $('btn-open-galaxy').onclick = () => openModal('modal-galaxy');
   $('btn-logs').onclick = () => openModal('modal-logs');
+  $('btn-account').onclick = () => openModal('modal-account');
+  if ($('btn-title-account')) $('btn-title-account').onclick = () => openModal('modal-account');
   $('btn-collect-all').onclick = collectAll;
   $('btn-cancel-place').onclick = cancelPlacement;
   $('btn-end-raid').onclick = finishRaid;
@@ -680,5 +843,12 @@ export function initUI() {
     recenterCamera(); updateHUD();
   });
 
+  on('cloudStatus', syncCloudBadges);
+  on('cloudConflict', () => {
+    syncCloudBadges();
+    openModal('modal-account');
+  });
+
   syncUtilityButtons();
+  syncCloudBadges();
 }

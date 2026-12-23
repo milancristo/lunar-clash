@@ -2,7 +2,7 @@
    main.js — entry point: boot, title screen, intro cutscene, game loop.
    ============================================================================ */
 import { PLANETS } from './config.js';
-import { state, session, on, emit, loadGame, saveGame, resetGame, getStorageCaps } from './state.js';
+import { state, session, on, emit, loadGame, saveGame, resetGame, getStorageCaps, applyOfflineProgress } from './state.js';
 import { SFX } from './audio.js';
 import { cam, view, bindInput, screenToGrid, recenterCamera } from './isoMath.js';
 import { initRenderer, render, updateFx } from './renderer.js';
@@ -10,7 +10,9 @@ import { scene, updateEntities, resetEntities } from './entities.js';
 import { tickCity, tryPlaceAt, tapCity, cancelPlacement, selectNone } from './city.js';
 import { updateRaid, updateDefense, deployTroopAt } from './combat.js';
 import { IntroCutscene, updateStory, playDialogue, pickTip, pickTaunt } from './story.js';
-import { initUI, updateHUD, showActionBar, updateUI, showComm, closeModal, syncUtilityButtons } from './ui.js';
+import { initUI, updateHUD, showActionBar, updateUI, showComm, closeModal, syncUtilityButtons, syncCloudBadges } from './ui.js';
+import { loadAssets, assetsStatus, registerSprite } from './assets.js';
+import { initCloud, cloud } from './cloudSave.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game-canvas');
@@ -19,12 +21,32 @@ const canvas = $('game-canvas');
 // Boot
 // ---------------------------------------------------------------------------
 const hadSave = loadGame();
+let offlineApplied = false;
 SFX.setMuted(state.settings.muted);
 
 initRenderer(canvas);
 initUI();
 syncUtilityButtons();
 recenterCamera();
+
+// Non-blocking startup: preload any registered sprites & initialize Firebase Cloud Sync
+loadAssets();
+initCloud();
+
+on('cloudLoaded', () => {
+  offlineApplied = true;
+  resetEntities();
+  SFX.setMuted(state.settings.muted);
+  syncUtilityButtons();
+  syncCloudBadges();
+  updateHUD();
+  if (!session.started) {
+    const saved = state.story.introSeen || state.buildings.length > 1;
+    $('btn-begin').textContent = saved ? '▶ Continue' : '▶ Begin Mission';
+    $('btn-newgame').style.display = saved ? 'inline-flex' : 'none';
+  }
+});
+
 bindInput(canvas, {
   onTap: (sx, sy) => {
     if (!session.started) return;
@@ -62,7 +84,16 @@ function startGame() {
   title.classList.add('hidden');
   if (backdrop) { backdrop.stop(); backdrop = null; }
   if (!state.story.introSeen) playIntro();
-  else { cutCanvas.style.display = 'none'; session.started = true; updateHUD(); }
+  else {
+    cutCanvas.style.display = 'none';
+    session.started = true;
+    if (hadSave && !offlineApplied) {
+      offlineApplied = true;
+      applyOfflineProgress(PLANETS);
+      saveGame(true);
+    }
+    updateHUD();
+  }
 }
 
 function playIntro() {
@@ -136,4 +167,4 @@ showTitle();
 requestAnimationFrame(tick);
 
 // Tiny debug/test hook (harmless in production; lets automated checks drive the game).
-window.__lunar = { state, session, scene, view, cam };
+window.__lunar = { state, session, scene, view, cam, cloud, assetsStatus, registerSprite };

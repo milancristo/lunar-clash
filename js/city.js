@@ -112,7 +112,7 @@ export function startUpgrade(b) {
   spend(u);
   const now = Date.now();
   b.level++; b.buildStart = now; b.buildEnd = now + u.time * 1000;
-  emit('sfx', 'build'); emit('changed');
+  emit('sfx', 'build'); emit('upgradeStarted', b); emit('changed');
 }
 export function rushCost(msRemaining) { return Math.max(1, Math.ceil(msRemaining / 1000 / 20)); }
 export function rushBuild(b) {

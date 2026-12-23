@@ -31,6 +31,7 @@ export const session = {
 export function createDefaultState() {
   return {
     version: SAVE_VERSION,
+    savedAt: Date.now(),
     reg: 500, hel: 300, xeno: 0,
     xp: 0, level: 1, nextId: 100,
     story: { introSeen: false, objIdx: 0, seen: {}, logs: 0, taunts: 0 },
@@ -83,6 +84,7 @@ const MIGRATIONS = {
     const base = createDefaultState();
     return Object.assign(base, s, {
       version: 3,
+      savedAt: s.savedAt || Date.now(),
       xeno: Math.floor((s.gems || 0) / 5),
       story: { introSeen: true, objIdx: 0, seen: {}, logs: 0, taunts: 0 },
       hero: { suitLvl: 1 },
@@ -107,6 +109,7 @@ export function migrate(raw) {
   // Fill in any fields added by later patches with defaults (shallow-merge nested objects).
   const def = createDefaultState();
   const out = Object.assign(def, s);
+  out.savedAt = typeof s.savedAt === 'number' ? s.savedAt : Date.now();
   out.story = Object.assign(def.story, s.story || {});
   out.hero = Object.assign(def.hero, s.hero || {});
   out.hero.suitLvl = Math.max(1, Math.min(5, out.hero.suitLvl || 1));
@@ -124,6 +127,7 @@ export function migrate(raw) {
 // ---------- localStorage auto-save ----------
 export function saveGame(silent = true) {
   try {
+    state.savedAt = Date.now();
     localStorage.setItem(SAVE_KEY, JSON.stringify(state));
     if (!silent) notify('Colony data saved.', 'var(--green)');
   } catch (e) { console.warn('Save failed', e); }
@@ -248,4 +252,67 @@ export function addXP(amt) {
     notify(`⭐ Commander Level ${state.level}! (+3 Xeno-Cores)`, 'var(--gold)');
     emit('sfx', 'fanfare');
   }
+}
+
+/** Format seconds into compact human-readable duration (e.g. "2h 14m", "4m"). */
+export function formatDuration(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  return m > 0 ? `${m}m` : `${s}s`;
+}
+
+/**
+ * Calculate elapsed real-world time since `state.savedAt` (capped at 24 hours),
+ * finish completed construction/upgrade timers, credit passive Drill & Refinery
+ * output (plus Galactic Tribute), and emit a "Welcome Back, Commander" summary toast.
+ */
+export function applyOfflineProgress(planets = []) {
+  const now = Date.now();
+  const prev = state.savedAt || now;
+  const elapsedSec = Math.min(24 * 3600, Math.max(0, (now - prev) / 1000));
+  if (elapsedSec < 25) return null;
+
+  let completedBuilds = 0;
+  let regAdded = 0, helAdded = 0;
+  const pwr = getPower(state);
+  const eff = pwr.used > pwr.cap ? 0.45 : 1.0;
+
+  state.buildings.forEach(b => {
+    if (b.buildEnd > 0 && b.buildEnd <= now) {
+      b.buildEnd = 0; b.buildStart = 0;
+      completedBuilds++;
+      addXP(25);
+    }
+    if (b.buildEnd > 0) return;
+    const d = BDEF[b.type];
+    if (d.prodReg || d.prodHel) {
+      const nearPlaza = state.buildings.some(p => p.type === 'plaza' && p.buildEnd === 0 && Math.hypot(p.gx - b.gx, p.gy - b.gy) <= 5.5);
+      const cap = d.cap * b.level;
+      const before = b.stored || 0;
+      const produced = (d.prodReg || d.prodHel) * b.level * eff * (nearPlaza ? 1.25 : 1) * elapsedSec;
+      b.stored = Math.min(cap, before + produced);
+      const delta = Math.floor(b.stored - before);
+      if (d.prodReg) regAdded += delta;
+      else helAdded += delta;
+    }
+  });
+
+  // Passive Galactic Tribute while offline
+  planets.forEach(p => {
+    if (state.planets[p.id] && state.planets[p.id].stars >= 1) {
+      state.tributeReg = Math.min(5000, (state.tributeReg || 0) + (p.tribReg / 60) * elapsedSec);
+      state.tributeHel = Math.min(5000, (state.tributeHel || 0) + (p.tribHel / 60) * elapsedSec);
+    }
+  });
+
+  state.savedAt = now;
+  const parts = [];
+  if (completedBuilds > 0) parts.push(`${completedBuilds} build${completedBuilds > 1 ? 's' : ''} finished`);
+  if (regAdded > 0) parts.push(`+${regAdded}⛏`);
+  if (helAdded > 0) parts.push(`+${helAdded}⚗`);
+  if (parts.length > 0) {
+    notify(`👋 Welcome Back, Commander! (${formatDuration(elapsedSec)} away) • ${parts.join(' ')}`, 'var(--green)');
+  }
+  return { elapsedSec, completedBuilds, regAdded, helAdded };
 }

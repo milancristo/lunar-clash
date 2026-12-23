@@ -51,6 +51,7 @@
     <button class="btn btn-sm" id="btn-lighting" title="Orbital Lighting: Lunar Day / Earthshine Eclipse">☀️</button>
     <button class="btn btn-sm" id="btn-mute" title="Toggle Sound">🔊</button>
     <button class="btn btn-sm" id="btn-logs" title="Xylar Data Logs">📜</button>
+    <button class="btn btn-sm" id="btn-account" title="Account / Cloud Sync">☁️</button>
     <button class="btn btn-sm" id="btn-save" title="Save">💾</button>
     <button class="btn btn-sm btn-danger" id="btn-reset" title="New Campaign">↺</button>
   </div>
@@ -197,6 +198,15 @@
   </div>
 </div></div>
 
+<!-- ACCOUNT / CLOUD SYNC MODAL -->
+<div class="modal-bg modal-top" id="modal-account"><div class="modal" style="max-width:480px;">
+  <div class="modal-head">
+    <span class="modal-title">☁️ Account &amp; Cloud Sync</span>
+    <button class="btn btn-sm" data-close="modal-account">✕ Close</button>
+  </div>
+  <div class="modal-body" id="account-body"></div>
+</div></div>
+
 <!-- RESET CONFIRM -->
 <div class="modal-bg" id="modal-reset"><div class="modal" style="max-width:380px;">
   <div class="modal-head"><span class="modal-title">Start a New Campaign?</span></div>
@@ -235,8 +245,10 @@
   <div class="title-tag">The colony ship Aegis-9 has fallen. You are its only survivor. Rebuild, defend the Moon, and take the fight to the Xylar Syndicate across the stars.</div>
   <div class="title-btns">
     <button class="btn btn-cyan btn-big" id="btn-begin">▶ Begin Mission</button>
+    <button class="btn btn-purple btn-big" id="btn-title-account">☁️ Account / Cloud Sync</button>
     <button class="btn btn-big" id="btn-newgame" style="display:none;">New Campaign</button>
   </div>
+  <div id="title-cloud-status" class="title-cloud-pill">Guest Mode • Local Save</div>
   <div class="title-foot">Sound on recommended • drag to pan • scroll or pinch to zoom</div>
 </div>
 

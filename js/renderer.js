@@ -9,9 +9,10 @@
      4. Smoke + sparks/particles
      5. Floating text + screen-space drifting lunar dust motes
    ============================================================================ */
-import { GRID, BDEF, HERO_SUIT, tierForLevel } from './config.js';
+import { GRID, TILE_W, TILE_H, BDEF, HERO_SUIT, tierForLevel } from './config.js';
 import { state, session, hasHeroPad } from './state.js';
 import { cam, view, gridToIso } from './isoMath.js';
+import { getBuildingSprite, getTerrainSprite, getUnitSprite } from './assets.js';
 
 let canvas, ctx, dpr = 1;
 
@@ -620,8 +621,22 @@ ART.starport = c => {
   }
 };
 
+/** Render a drop-in building sprite anchored cleanly to its isometric diamond bottom-center. */
+function drawBuildingSprite(b, s, sprite, eclipse) {
+  const { img, scale = 1, offsetY = 0 } = sprite;
+  const anchor = gridToIso(b.gx + s, b.gy + s);
+  const w = s * TILE_W * 1.14 * scale;
+  const aspect = img.naturalHeight / Math.max(1, img.naturalWidth);
+  const h = w * aspect;
+  // Soft elliptical ground shadow anchored under the footprint center
+  const center = gridToIso(b.gx + s / 2, b.gy + s / 2);
+  ctx.fillStyle = eclipse ? 'rgba(2,4,12,0.62)' : 'rgba(0,0,0,0.34)';
+  ctx.beginPath(); ctx.ellipse(center.x, center.y + 3, s * TILE_W * 0.44, s * TILE_H * 0.44, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.drawImage(img, anchor.x - w / 2, anchor.y - h * 0.92 + offsetY, w, h);
+}
+
 // ---------------------------------------------------------------------------
-// Building draw dispatcher (shadow, footprint, art, scaffolding ring, badges)
+// Building draw dispatcher (shadow, footprint, sprite/art, scaffolding ring, badges)
 // ---------------------------------------------------------------------------
 function drawBuilding(b, t, all, eclipse) {
   const d = BDEF[b.type], s = d.size;
@@ -633,19 +648,25 @@ function drawBuilding(b, t, all, eclipse) {
   const pal = (eclipse ? PAL_ECLIPSE : PAL_DAY)[tier];
   const glowBoost = eclipse ? 1.55 : 1.0;
   const c = { b, pal, tier, lvl: b.level, t, cx: center.x, cy: center.y, s, eclipse, glowBoost };
+  const sprite = getBuildingSprite(b.type, b.level);
 
-  if (b.type !== 'wall') drawIsoShadow(b.gx, b.gy, s, eclipse);
+  if (b.type !== 'wall' && !sprite) drawIsoShadow(b.gx, b.gy, s, eclipse);
 
   // footprint highlight
   if (!(b.type === 'hq' && b.level === 1)) {
     isoPoly(b.gx, b.gy, s, s, isSel ? 'rgba(56,189,248,0.28)' : 'rgba(0,0,0,0.24)', isSel ? '#38bdf8' : 'rgba(255,255,255,0.08)', isSel ? 2 : 1);
   } else if (isSel) isoPoly(b.gx, b.gy, s, s, 'rgba(56,189,248,0.22)', '#38bdf8', 2);
 
+  const renderBody = () => {
+    if (sprite) drawBuildingSprite(b, s, sprite, eclipse);
+    else (ART[b.type] || ART.hq)(c, all);
+  };
+
   if (underConstruction) {
-    ctx.globalAlpha = 0.42; (ART[b.type] || ART.hq)(c, all); ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.42; renderBody(); ctx.globalAlpha = 1;
     drawScaffold(b, s, t, center, now);
   } else {
-    (ART[b.type] || ART.hq)(c, all);
+    renderBody();
     if (b.type !== 'wall') {
       ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(center.x - 13, center.y + 5, 26, 13);
       ctx.fillStyle = tier === 3 ? '#5eead4' : '#fff'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
@@ -888,6 +909,22 @@ function drawAlienUnit(a, t) {
   const face = a.face || 1;
   const step = Math.sin(a.phase);
   const hpPct = Math.max(0, a.hp / a.maxHp);
+  const uSprite = getUnitSprite(a.type);
+  if (uSprite) {
+    const hover = a.flying ? 22 + Math.sin(t * 4.2 + a.gx) * 3 : 0;
+    const w = (a.type === 'hovertank' || a.type === 'dropship' ? 46 : 30) * uSprite.scale;
+    const h = w * (uSprite.img.naturalHeight / Math.max(1, uSprite.img.naturalWidth));
+    ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 1, w * 0.28, w * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(p.x, p.y - hover + uSprite.offsetY); if (face < 0) ctx.scale(-1, 1);
+    ctx.drawImage(uSprite.img, -w / 2, -h * 0.92, w, h);
+    ctx.restore();
+    if (hpPct < 1 || a.type === 'hovertank' || a.type === 'dropship') {
+      const bw = 24, by = p.y - hover - h * 0.95;
+      ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(p.x - bw / 2, by, bw, 3.5);
+      ctx.fillStyle = '#c084fc'; ctx.fillRect(p.x - bw / 2, by, bw * hpPct, 3.5);
+    }
+    return;
+  }
 
   if (a.type === 'skitter') {
     // Fast 4-legged arachnid obsidian drone with glowing teal eye
@@ -1005,6 +1042,26 @@ function drawBackdrop(t, eclipse) {
   }
 }
 
+let terrainCache = { key: null, canvas: null };
+function getTiledTerrainCanvas(tileSprite) {
+  const key = tileSprite.img.src + ':' + tileSprite.scale + ':' + tileSprite.offsetY;
+  if (terrainCache.key === key && terrainCache.canvas) return terrainCache.canvas;
+  const off = document.createElement('canvas');
+  const fullW = GRID * TILE_W, fullH = GRID * TILE_H;
+  off.width = fullW; off.height = fullH;
+  const g = off.getContext('2d');
+  const tw = TILE_W * tileSprite.scale;
+  const th = tw * (tileSprite.img.naturalHeight / Math.max(1, tileSprite.img.naturalWidth));
+  for (let gx = 0; gx < GRID; gx++) {
+    for (let gy = 0; gy < GRID; gy++) {
+      const anchor = gridToIso(gx + 1, gy + 1);
+      g.drawImage(tileSprite.img, anchor.x + fullW / 2 - tw / 2, anchor.y - th + (tileSprite.offsetY || 0), tw, th);
+    }
+  }
+  terrainCache = { key, canvas: off };
+  return off;
+}
+
 function drawGround(planet, eclipse) {
   const g1 = planet ? planet.ground1 : (eclipse ? '#151c2f' : '#2d374c');
   const rim = planet ? planet.rim : (eclipse ? '#29395d' : '#4a5a78');
@@ -1020,6 +1077,18 @@ function drawGround(planet, eclipse) {
     ctx.beginPath(); ctx.moveTo(q.x - 14, q.y + 30); ctx.lineTo(q.x, q.y + 46 + (i % 3) * 8); ctx.lineTo(q.x + 14, q.y + 30); ctx.fill();
   }
   isoPoly(0, 0, GRID, GRID, g1, rim, 2);
+
+  // Drop-in isometric terrain sprite (cached offscreen, clipped cleanly to the diamond)
+  const tileSprite = getTerrainSprite(planet ? planet.id : null);
+  if (tileSprite) {
+    const top = gridToIso(0, 0);
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(right.x, right.y); ctx.lineTo(bot.x, bot.y); ctx.lineTo(left.x, left.y); ctx.closePath(); ctx.clip();
+    ctx.drawImage(getTiledTerrainCanvas(tileSprite), -(GRID * TILE_W) / 2, 0);
+    if (eclipse) { ctx.fillStyle = 'rgba(6,14,34,0.45)'; ctx.fillRect(-(GRID * TILE_W) / 2, 0, GRID * TILE_W, GRID * TILE_H); }
+    ctx.restore();
+    isoPoly(0, 0, GRID, GRID, null, rim, 2);
+  }
 
   decals.forEach(d => {
     const p = gridToIso(d.gx, d.gy);
