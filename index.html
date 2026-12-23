@@ -41,6 +41,7 @@
     <button class="btn btn-sm" id="btn-zoom-in" title="Zoom In">＋</button>
     <button class="btn btn-sm" id="btn-zoom-out" title="Zoom Out">－</button>
     <button class="btn btn-sm" id="btn-recenter" title="Recenter Camera">⌖</button>
+    <button class="btn btn-sm" id="btn-lighting" title="Orbital Lighting: Lunar Day / Earthshine Eclipse">☀️</button>
     <button class="btn btn-sm" id="btn-mute" title="Toggle Sound">🔊</button>
     <button class="btn btn-sm" id="btn-logs" title="Xylar Data Logs">📜</button>
     <button class="btn btn-sm" id="btn-save" title="Save">💾</button>
@@ -122,12 +123,19 @@
 <div class="modal-bg" id="modal-army"><div class="modal">
   <div class="modal-head"><span class="modal-title">🪖 Space Barracks — Train Expedition Army</span><button class="btn btn-sm" data-close="modal-army">✕ Close</button></div>
   <div class="modal-body">
-    <div style="display:flex; justify-content:space-between; background:rgba(0,0,0,0.35); padding:10px 14px; border-radius:10px; font-size:13px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; background:rgba(0,0,0,0.35); padding:10px 14px; border-radius:10px; font-size:13px;">
       <span>Army Camp Capacity: <strong id="m-army-cap" style="color:var(--gem)">0 / 20</strong></span>
       <span style="color:var(--muted); font-size:12px;">Trained troops patrol your Army Camps.</span>
     </div>
+    <div id="army-hero-banner" class="hero-banner"></div>
     <div class="grid-cards" id="army-cards"></div>
   </div>
+</div></div>
+
+<!-- COMMANDER VANCE HERO EXO-SUIT -->
+<div class="modal-bg" id="modal-hero"><div class="modal" style="max-width:600px;">
+  <div class="modal-head"><span class="modal-title">🦾 Commander Vance — Exo-Suit Armory</span><button class="btn btn-sm" data-close="modal-hero">✕ Close</button></div>
+  <div class="modal-body" id="hero-body"></div>
 </div></div>
 
 <!-- RESEARCH LAB -->

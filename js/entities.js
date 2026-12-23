@@ -226,7 +226,7 @@ function updateEngineers(dt, now, blocked) {
   }
 }
 
-// Commander Vance idles beside the wreck, then patrols points of interest.
+// Commander Vance idles beside the wreck or Hero Pad, then patrols points of interest.
 function updateCommander(dt, now, blocked) {
   const c = scene.commander;
   if (!c) return;
@@ -236,7 +236,9 @@ function updateCommander(dt, now, blocked) {
     if (c.wait <= 0) {
       let dest = null;
       const working = scene.engineers.find(e => e.arrived);
-      if (working && Math.random() < 0.4) dest = { gx: working.task.gx + 0.8, gy: working.task.gy + 0.8 }; // inspects a build site
+      const pad = state.buildings.find(b => b.type === 'heropad' && b.buildEnd === 0);
+      if (working && Math.random() < 0.35) dest = { gx: working.task.gx + 0.8, gy: working.task.gy + 0.8 };
+      else if (pad && Math.random() < 0.45) dest = { gx: pad.gx + 1, gy: pad.gy + 2.2 };
       else dest = randomVisitTarget();
       c.path = dest ? findPath(c.gx, c.gy, dest.gx, dest.gy, blocked.slice()) : null;
       if (!c.path) c.wait = 2;

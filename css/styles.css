@@ -514,3 +514,111 @@ body {
 .log-title { font-size: 13px; font-weight: 800; color: var(--xeno); margin-bottom: 4px; }
 .log-text { font-size: 12px; color: #cbd5e1; line-height: 1.5; }
 #btn-logs.new { animation: pulseGlow 1s infinite; border-color: var(--xeno); }
+
+/* ============================================================================
+   MILESTONE 2: Hero Exo-Suit modal, Raid Overdrive button, & mobile HUD polish
+   ============================================================================ */
+.hero-banner {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  background: linear-gradient(135deg, rgba(14,116,144,0.22), rgba(15,23,42,0.92));
+  border: 1px solid rgba(45,212,191,0.45); border-radius: 12px; padding: 10px 14px;
+}
+.hero-header { display: flex; gap: 14px; align-items: center; }
+#hero-portrait { width: 88px; height: 88px; border-radius: 14px; border: 2px solid var(--xeno); background: #040812; flex-shrink: 0; }
+.hero-stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.hero-stat {
+  background: rgba(15,23,42,0.88); border: 1px solid rgba(148,163,184,0.25); border-radius: 10px;
+  padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; font-size: 12px;
+}
+.hero-stat .lbl { color: var(--muted); font-weight: 700; }
+.hero-stat strong { color: #fff; font-size: 13px; }
+.hero-stat small { color: var(--green); font-weight: 800; }
+.overdrive-card {
+  background: rgba(15,118,110,0.16); border: 1px solid rgba(45,212,191,0.5); border-radius: 12px; padding: 10px 12px;
+}
+
+.t-card.hero-card { border-color: rgba(250,204,21,0.7); background: linear-gradient(180deg, rgba(30,58,138,0.85), rgba(15,23,42,0.95)); }
+.t-card.overdrive-btn {
+  border-color: var(--xeno); background: linear-gradient(180deg, #0d9488, #115e59); color: #fff;
+  box-shadow: 0 0 16px rgba(45,212,191,0.45);
+}
+.t-card.overdrive-btn.ready { animation: pulseGlow 1.3s infinite; }
+
+/* Responsive Mobile Portrait & Landscape HUD (390x844 / 844x390) */
+@media (max-width: 720px) {
+  #hud-tl { top: 8px; left: 8px; max-width: calc(100vw - 162px); gap: 5px; }
+  .cmd-card { padding: 5px 8px; gap: 7px; border-radius: 11px; }
+  .cmd-lvl { width: 30px; height: 30px; font-size: 13px; border-radius: 8px; }
+  .cmd-info { min-width: 0; }
+  .cmd-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-stats { gap: 4px; }
+  .stat-pill { padding: 3px 7px; font-size: 10.5px; }
+  .mission-box { padding: 6px 8px; border-radius: 10px; }
+  .mission-tag { font-size: 9px; }
+  .mission-desc { font-size: 11px; }
+  .mission-rew { font-size: 10px; }
+
+  #hud-tr { top: 8px; right: 8px; width: 138px; gap: 4px; }
+  .res-bar-wrap { height: 24px; padding: 0 7px 0 6px; border-radius: 9px; }
+  .res-icon { font-size: 12px; }
+  .res-val { font-size: 11px; }
+  .res-val .max { font-size: 9.5px; }
+
+  /* Dock utility buttons cleanly below the 3 top-right resource bars so they never collide with #hud-tl */
+  #hud-tc {
+    top: 94px; right: 8px; left: auto; transform: none;
+    max-width: 138px; flex-wrap: wrap; justify-content: flex-end; gap: 3px;
+    border-radius: 12px; padding: 4px;
+  }
+  #hud-tc .btn-sm { padding: 5px 6px; font-size: 11px; min-width: 28px; justify-content: center; }
+
+  #toasts { top: 176px; right: 8px; max-width: calc(100vw - 16px); }
+  .toast { font-size: 11px; padding: 7px 10px; }
+
+  #hud-bl { bottom: 10px; left: 10px; gap: 7px; }
+  #hud-br { bottom: 10px; right: 10px; gap: 7px; }
+  .coc-btn { padding: 7px 10px; font-size: 10.5px; border-radius: 13px; }
+  .coc-btn .big-ico { font-size: 18px; }
+
+  #action-bar { bottom: 78px; min-width: min(320px, 94vw); padding: 8px 12px; border-radius: 14px; }
+  #place-banner { top: 168px; max-width: 92vw; font-size: 11.5px; padding: 6px 12px; }
+  #comm-bubble { left: 10px; bottom: 82px; max-width: calc(100vw - 20px); }
+
+  #dialogue-box { z-index: 55; bottom: 8px; width: calc(100vw - 16px); padding: 8px; gap: 8px; }
+  #dlg-portrait { width: 64px; height: 64px; }
+  .dlg-text { font-size: 12.5px; min-height: 58px; }
+
+  #raid-hud-top {
+    top: 8px; width: calc(100vw - 16px); padding: 6px 10px; gap: 8px;
+    flex-wrap: wrap; justify-content: center; border-radius: 12px;
+  }
+  .r-val { font-size: 13px; }
+  .stars { font-size: 15px; }
+  #raid-tray { bottom: 8px; width: calc(100vw - 16px); padding: 8px 10px; border-radius: 14px; }
+  .t-card { padding: 6px 9px; font-size: 11px; gap: 5px; }
+
+  .modal { max-height: 88vh; border-radius: 14px; }
+  .modal-head { padding: 10px 13px; }
+  .modal-title { font-size: 14px; }
+  .modal-body { padding: 12px; }
+  .grid-cards { grid-template-columns: 1fr; }
+}
+
+@media (max-height: 480px) {
+  #hud-tl { top: 6px; left: 6px; max-width: 235px; gap: 4px; }
+  .cmd-card { padding: 5px 8px; gap: 6px; }
+  .cmd-lvl { width: 28px; height: 28px; font-size: 13px; }
+  .cmd-name { font-size: 11px; }
+  #hud-tr { top: 6px; right: 6px; width: 158px; gap: 4px; }
+  #hud-tc { top: 6px; left: 50%; right: auto; transform: translateX(-50%); max-width: none; flex-wrap: nowrap; gap: 3px; padding: 3px 5px; }
+  #hud-tc .btn-sm { padding: 4px 6px; font-size: 11px; }
+  .mission-box { padding: 5px 8px; }
+  #hud-bl, #hud-br { bottom: 6px; }
+  .coc-btn { padding: 6px 10px; font-size: 10px; }
+  .coc-btn .big-ico { font-size: 16px; }
+  #action-bar { bottom: 8px; padding: 6px 10px; }
+  #dialogue-box { bottom: 6px; padding: 7px; }
+  #dlg-portrait { width: 58px; height: 58px; }
+  .dlg-text { min-height: 40px; font-size: 12px; }
+}
+

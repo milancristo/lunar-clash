@@ -3,10 +3,10 @@
    debris/relic clearing, passive production and galactic tribute.
    Pure game logic: talks to the UI only through the event bus.
    ============================================================================ */
-import { GRID, BDEF, OBSTACLES } from './config.js';
-import { state, session, emit, notify, addXP, addResources, canAfford, spend, getHqLvl, getPower, getStorageCaps, getBuilderStats, countB } from './state.js';
-import { burst, floater } from './renderer.js';
-import { render } from './renderer.js';
+import { GRID, BDEF, OBSTACLES, HERO_SUIT } from './config.js';
+import { state, session, emit, notify, addXP, addResources, canAfford, spend, getHqLvl, getPower, getStorageCaps, getBuilderStats, countB, hasHeroPad } from './state.js';
+import { burst, floater, addRing, render } from './renderer.js';
+import { scene } from './entities.js';
 
 // ---------------------------------------------------------------------------
 // Placement
@@ -60,7 +60,12 @@ export function tryPlaceAt(gx, gy) {
     const why = placementBlocker(type);
     if (why) { notify(why, 'var(--danger)'); emit('sfx', 'error'); cancelPlacement(); return; }
     spend({ reg: d.costReg, hel: d.costHel });
-    const nb = { id: state.nextId++, type, gx, gy, level: 1, stored: 0, buildEnd: d.time > 0 ? Date.now() + d.time * 1000 : 0 };
+    const now = Date.now();
+    const nb = {
+      id: state.nextId++, type, gx, gy, level: 1, stored: 0,
+      buildStart: d.time > 0 ? now : 0,
+      buildEnd: d.time > 0 ? now + d.time * 1000 : 0
+    };
     state.buildings.push(nb);
     emit('sfx', 'build'); burst(gx + d.size / 2, gy + d.size / 2, '#38bdf8', 12);
     if (type !== 'wall') cancelPlacement();
@@ -86,7 +91,7 @@ export function tapCity(gx, gy) {
 }
 
 // ---------------------------------------------------------------------------
-// Upgrades & rush
+// Upgrades, rush, & Commander Vance Exo-Suit upgrades
 // ---------------------------------------------------------------------------
 export function upgradeInfo(b) {
   const d = BDEF[b.type];
@@ -105,7 +110,8 @@ export function startUpgrade(b) {
   if (getBuilderStats(state).free <= 0) { emit('sfx', 'error'); return notify('All Engineers are busy!', 'var(--danger)'); }
   if (!canAfford(u)) { emit('sfx', 'error'); return notify('Not enough resources!', 'var(--danger)'); }
   spend(u);
-  b.level++; b.buildEnd = Date.now() + u.time * 1000;
+  const now = Date.now();
+  b.level++; b.buildStart = now; b.buildEnd = now + u.time * 1000;
   emit('sfx', 'build'); emit('changed');
 }
 export function rushCost(msRemaining) { return Math.max(1, Math.ceil(msRemaining / 1000 / 20)); }
@@ -114,6 +120,30 @@ export function rushBuild(b) {
   if (state.xeno < cost) { emit('sfx', 'error'); return notify(`Need ${cost} Xeno-Core${cost > 1 ? 's' : ''}`, 'var(--danger)'); }
   state.xeno -= cost; b.buildEnd = Date.now() - 1; // completes on next tick
   emit('changed');
+}
+
+/** Upgrade Commander Vance's Exo-Suit (Lv 1-5) with Xeno-Cores. */
+export function upgradeHeroSuit() {
+  if (!hasHeroPad(state)) { emit('sfx', 'error'); return notify('Build the Hero Pad first!', 'var(--danger)'); }
+  const cur = (state.hero && state.hero.suitLvl) || 1;
+  if (cur >= 5) return false;
+  const next = HERO_SUIT[cur + 1];
+  if (state.xeno < next.costXeno) {
+    emit('sfx', 'error');
+    notify(`Need ${next.costXeno} Xeno-Cores for ${next.name}!`, 'var(--danger)');
+    return false;
+  }
+  state.xeno -= next.costXeno;
+  state.hero.suitLvl = cur + 1;
+  addXP(50);
+  const pos = scene.commander || { gx: 11, gy: 11 };
+  burst(pos.gx, pos.gy, next.color, 22);
+  addRing(pos.gx, pos.gy, 3.2, next.color, 0.75);
+  floater(pos.gx, pos.gy, `EXO-SUIT LV.${next.lvl}!`, next.color);
+  emit('sfx', 'upgrade');
+  notify(`🦾 Commander Vance upgraded to ${next.name}!`, 'var(--xeno)');
+  emit('changed');
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,11 +216,13 @@ export function tickCity(dt, planets) {
 
   state.buildings.forEach(b => {
     if (b.buildEnd > 0 && b.buildEnd <= epoch) {
-      b.buildEnd = 0;
+      b.buildEnd = 0; b.buildStart = 0;
       addXP(25);
-      burst(b.gx + BDEF[b.type].size / 2, b.gy + BDEF[b.type].size / 2, '#34d399', 14);
+      const cx = b.gx + BDEF[b.type].size / 2, cy = b.gy + BDEF[b.type].size / 2;
+      burst(cx, cy, b.level >= 4 ? '#2dd4bf' : '#34d399', 16);
+      if (b.level > 1) addRing(cx, cy, 2.4, b.level >= 4 ? '#2dd4bf' : '#38bdf8', 0.65);
       notify(`${BDEF[b.type].name} ${b.level > 1 ? `upgraded to Lv.${b.level}` : 'construction complete'}!`, 'var(--green)');
-      emit('sfx', 'fanfare');
+      emit('sfx', b.level > 1 ? 'upgrade' : 'fanfare');
       emit('buildingDone', b);
       emit('selection'); emit('changed');
     }

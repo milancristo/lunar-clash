@@ -64,7 +64,12 @@ export const DIALOGUES = {
   hq2: [
     { who: 'aria',  text: 'Hull repaired. The fires are out and the Aegis-9 is a command center again, Commander. Long-range sensors are coming back online.' },
     { who: 'krall', text: 'Repairs? Admirable. I will enjoy breaking them.' },
-    { who: 'aria',  text: 'Chapter 1 complete. Xylar raids and the Dark Side of the Moon lie ahead. Keep building, Commander. The Xylar are watching.' }
+    { who: 'aria',  text: 'Chapter 1 complete. You can now construct a Hero Pad to outfit your Exo-Suit with Xeno-Cores and lead planetary raids directly!' }
+  ],
+  heropad: [
+    { who: 'aria',  text: 'Hero Pad online! Commander, your Mk.I Salvaged Exo-Frame is synced to orbital relays. Spend Xeno-Cores at the Hero Pad to upgrade its armor and reactor.' },
+    { who: 'vance', text: 'And the Orbital Overdrive module?' },
+    { who: 'aria',  text: 'Armed and ready. Deploy yourself during any raid and trigger Orbital Overdrive to shield nearby troops and supercharge their weapons!' }
   ]
 };
 
@@ -168,6 +173,7 @@ on('obstacleCleared', o => {
 on('buildingDone', b => {
   if (b.type === 'laser') playDialogue('krall2');
   if (b.type === 'hq' && b.level >= 2) playDialogue('hq2');
+  if (b.type === 'heropad') playDialogue('heropad');
 });
 
 // ---------------------------------------------------------------------------

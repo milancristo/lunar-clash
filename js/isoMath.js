@@ -53,12 +53,12 @@ export function bindInput(canvas, { onTap, onHover }) {
   const dist = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 
   canvas.addEventListener('pointerdown', e => {
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* ignore non-capturable pointers */ }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) {
       drag = { sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, moved: false };
     } else if (pointers.size === 2) {
-      pinch = { dist: dist(), zoom: cam.zoom };
+      pinch = { dist: Math.max(1, dist()), zoom: cam.zoom };
       if (drag) drag.moved = true; // a two-finger gesture never counts as a tap
     }
   });
@@ -67,7 +67,7 @@ export function bindInput(canvas, { onTap, onHover }) {
     if (e.pointerType === 'mouse' && onHover) onHover(e.clientX, e.clientY);
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size >= 2 && pinch) {
+    if (pointers.size >= 2 && pinch && pinch.dist > 0) {
       setZoom(pinch.zoom * (dist() / pinch.dist));
     } else if (drag && pointers.size === 1) {
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;

@@ -10,7 +10,7 @@ import { scene, updateEntities, resetEntities } from './entities.js';
 import { tickCity, tryPlaceAt, tapCity, cancelPlacement, selectNone } from './city.js';
 import { updateRaid, deployTroopAt } from './combat.js';
 import { IntroCutscene, updateStory, playDialogue, pickTip, pickTaunt } from './story.js';
-import { initUI, updateHUD, showActionBar, updateUI, showComm, closeModal } from './ui.js';
+import { initUI, updateHUD, showActionBar, updateUI, showComm, closeModal, syncUtilityButtons } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game-canvas');
@@ -20,10 +20,10 @@ const canvas = $('game-canvas');
 // ---------------------------------------------------------------------------
 const hadSave = loadGame();
 SFX.setMuted(state.settings.muted);
-$('btn-mute').textContent = SFX.muted ? '🔇' : '🔊';
 
 initRenderer(canvas);
 initUI();
+syncUtilityButtons();
 recenterCamera();
 bindInput(canvas, {
   onTap: (sx, sy) => {
@@ -87,7 +87,7 @@ $('btn-confirm-reset').onclick = () => {
   document.getElementById('modal-result').classList.remove('open');
   ['hud-tl', 'hud-bl', 'hud-br', 'hud-tc'].forEach(id => { $(id).style.display = 'flex'; });
   $('raid-hud-top').style.display = 'none'; $('raid-tray').style.display = 'none';
-  recenterCamera(); updateHUD();
+  recenterCamera(); updateHUD(); syncUtilityButtons();
   showTitle();
 };
 

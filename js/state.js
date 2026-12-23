@@ -2,7 +2,7 @@
    state.js — game state, event bus, derived stats, versioned auto-save,
    and Save Export / Import codes.
    ============================================================================ */
-import { BDEF, TROOPS, SAVE_KEY, SAVE_VERSION, LEGACY_SAVE_KEYS } from './config.js';
+import { BDEF, TROOPS, HERO_SUIT, SAVE_KEY, SAVE_VERSION, LEGACY_SAVE_KEYS } from './config.js';
 
 // ---------- Tiny event bus (decouples logic modules from the DOM/UI) ----------
 const listeners = {};
@@ -33,11 +33,12 @@ export function createDefaultState() {
     reg: 500, hel: 300, xeno: 0,
     xp: 0, level: 1, nextId: 100,
     story: { introSeen: false, objIdx: 0, seen: {}, logs: 0, taunts: 0 },
+    hero: { suitLvl: 1 },
     army: { marine: 4, drone: 0, mech: 0, titan: 0 },
     troopLvl: { marine: 1, drone: 1, mech: 1, titan: 1 },
     planets: {},
     tributeReg: 0, tributeHel: 0,
-    settings: { muted: false },
+    settings: { muted: false, lighting: 'day' },
     // Milestone 1 start: only the crashed Aegis-9 hull (Command HQ Lv.1) stands.
     buildings: [
       { id: 1, type: 'hq', gx: 10, gy: 10, level: 1, stored: 0, buildEnd: 0 }
@@ -81,7 +82,8 @@ const MIGRATIONS = {
       version: 3,
       xeno: Math.floor((s.gems || 0) / 5),
       story: { introSeen: true, objIdx: 0, seen: {}, logs: 0, taunts: 0 },
-      settings: { muted: false },
+      hero: { suitLvl: 1 },
+      settings: { muted: false, lighting: 'day' },
       obstacles: (s.obstacles || []).filter(o => ['boulder', 'crater', 'wreck', 'relic'].includes(o.kind))
     });
   }
@@ -97,11 +99,14 @@ export function migrate(raw) {
     if (!fn) return null;
     s = fn(s); v = s.version;
   }
-  // Fill in any fields added by later patches with defaults (shallow-merge nested story/settings).
+  // Fill in any fields added by later patches with defaults (shallow-merge nested objects).
   const def = createDefaultState();
   const out = Object.assign(def, s);
   out.story = Object.assign(def.story, s.story || {});
+  out.hero = Object.assign(def.hero, s.hero || {});
+  out.hero.suitLvl = Math.max(1, Math.min(5, out.hero.suitLvl || 1));
   out.settings = Object.assign(createDefaultState().settings, s.settings || {});
+  if (out.settings.lighting !== 'day' && out.settings.lighting !== 'eclipse') out.settings.lighting = 'day';
   out.army = Object.assign({ marine: 0, drone: 0, mech: 0, titan: 0 }, s.army || {});
   out.troopLvl = Object.assign({ marine: 1, drone: 1, mech: 1, titan: 1 }, s.troopLvl || {});
   out.buildings = out.buildings.filter(b => BDEF[b.type]);
@@ -163,6 +168,11 @@ export function importSave(code) {
 // ---------- Derived stats ----------
 export function countB(s, t) { return s.buildings.filter(b => b.type === t).length; }
 export function getHqLvl(s) { const h = s.buildings.find(b => b.type === 'hq'); return h ? h.level : 1; }
+export function hasHeroPad(s) { return s.buildings.some(b => b.type === 'heropad' && b.buildEnd === 0); }
+export function getHeroStats(s) {
+  const lvl = Math.max(1, Math.min(5, (s.hero && s.hero.suitLvl) || 1));
+  return HERO_SUIT[lvl];
+}
 export function totalArmy(s) { return Object.values(s.army).reduce((a, b) => a + b, 0); }
 export function getArmyUsed(s) { return Object.entries(s.army).reduce((sum, [k, v]) => sum + v * (TROOPS[k] ? TROOPS[k].space : 1), 0); }
 export function getArmyCap(s) {

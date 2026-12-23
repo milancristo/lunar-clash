@@ -55,6 +55,11 @@ export const BDEF = {
 
   barracks:  { dept: 'military', name: 'Space Barracks', icon: '🪖', size: 2, hp: 360, costReg: 180, costHel: 60, time: 7, pwrUse: 3, pwrGen: 0, max: 2, reqHq: 1, desc: 'Trains expedition troops for planetary raids.' },
   camp:      { dept: 'military', name: 'Army Camp', icon: '🚩', size: 2, hp: 300, costReg: 160, costHel: 50, time: 6, pwrUse: 2, pwrGen: 0, armyCap: 15, max: 4, reqHq: 1, desc: 'Expands army capacity (+15/lv) and stations your troops.' },
+  heropad:   {
+    dept: 'military', name: 'Hero Pad', icon: '🦾', size: 2, hp: 460, costReg: 350, costHel: 180, time: 10, pwrUse: 3, pwrGen: 0, max: 1, reqHq: 2,
+    lvNames: ['Vance Hero Pad', 'Exo-Suit Launch Bay', 'Tactical Hero Pad', 'Xeno-Forge Hero Pad', 'Apex Overdrive Pad'],
+    desc: 'Equips Commander Vance with an upgradeable Exo-Suit and deploys him into raids with Orbital Overdrive.'
+  },
   laser:     { dept: 'military', name: 'Laser Cannon', icon: '🔫', size: 2, hp: 340, costReg: 150, costHel: 50, time: 6, pwrUse: 3, pwrGen: 0, range: 5.5, dmg: 22, rate: 0.65, max: 6, reqHq: 1, desc: 'Rapid-fire single-target laser turret.' },
   mortar:    { dept: 'military', name: 'Plasma Mortar', icon: '💥', size: 2, hp: 380, costReg: 280, costHel: 120, time: 9, pwrUse: 4, pwrGen: 0, range: 7.5, dmg: 52, splash: 1.8, rate: 2.2, max: 4, reqHq: 2, desc: 'Long-range splash-damage plasma artillery.' },
   railgun:   { dept: 'military', name: 'Railgun Tower', icon: '⚡', size: 2, hp: 420, costReg: 400, costHel: 200, time: 11, pwrUse: 5, pwrGen: 0, range: 8.5, dmg: 95, rate: 1.9, max: 3, reqHq: 3, desc: 'High-velocity sniper tower with massive single-target damage.' },
@@ -70,6 +75,36 @@ export function buildingLabel(type, level) {
   if (d.lvNames) return d.lvNames[Math.min(level, d.lvNames.length) - 1];
   return `${TIER_NAMES[tierForLevel(level)]} ${d.name}`;
 }
+
+// ---------- Commander Vance Exo-Suit (Lv 1-5, upgraded with Xeno-Cores) ----------
+export const HERO_SUIT = [
+  null, // 1-indexed
+  {
+    lvl: 1, name: 'Mk.I Salvaged Exo-Frame', costXeno: 0,
+    hp: 620, dmg: 48, range: 3.1, speed: 2.35, rate: 0.72, color: '#38bdf8', aura: 'rgba(56,189,248,0.45)',
+    overdrive: { duration: 7.0, radius: 5.0, shield: 180, fireMult: 1.55, speedMult: 1.28, cooldown: 24 }
+  },
+  {
+    lvl: 2, name: 'Mk.II Pressurized Vanguard', costXeno: 12,
+    hp: 860, dmg: 68, range: 3.3, speed: 2.50, rate: 0.66, color: '#60a5fa', aura: 'rgba(96,165,250,0.55)',
+    overdrive: { duration: 8.0, radius: 5.5, shield: 260, fireMult: 1.65, speedMult: 1.32, cooldown: 22 }
+  },
+  {
+    lvl: 3, name: 'Mk.III Titanium Aegis Rig', costXeno: 24,
+    hp: 1180, dmg: 94, range: 3.5, speed: 2.65, rate: 0.60, color: '#facc15', aura: 'rgba(250,204,21,0.55)',
+    overdrive: { duration: 9.0, radius: 6.0, shield: 360, fireMult: 1.75, speedMult: 1.36, cooldown: 20 }
+  },
+  {
+    lvl: 4, name: 'Mk.IV Xeno-Core Hybrid Suit', costXeno: 40,
+    hp: 1580, dmg: 128, range: 3.8, speed: 2.80, rate: 0.54, color: '#2dd4bf', aura: 'rgba(45,212,191,0.7)',
+    overdrive: { duration: 10.0, radius: 6.6, shield: 500, fireMult: 1.85, speedMult: 1.42, cooldown: 18 }
+  },
+  {
+    lvl: 5, name: 'Mk.V Apex Sovereign Exo-Suit', costXeno: 65,
+    hp: 2100, dmg: 175, range: 4.1, speed: 3.00, rate: 0.48, color: '#c084fc', aura: 'rgba(192,132,252,0.85)',
+    overdrive: { duration: 11.5, radius: 7.2, shield: 680, fireMult: 2.00, speedMult: 1.48, cooldown: 16 }
+  }
+];
 
 // ---------- Clearable obstacles (crash debris & alien relics) ----------
 // cost: what the engineer needs, time: clear seconds, reward: [min,max] ranges.

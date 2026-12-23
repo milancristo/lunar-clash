@@ -1,15 +1,15 @@
 /* ============================================================================
-   ui.js — all DOM work: HUD, modals, action bar, dialogue box, toasts,
-   ARIA tips / Krall comms, raid HUD. Game logic lives in other modules and
-   notifies the UI through the event bus.
+   ui.js — all DOM work: HUD, modals (Shop, Army, Hero Exo-Suit, Lab, Galaxy,
+   Logs), action bar, Orbital Lighting toggle, dialogue box, toasts, ARIA tips
+   / Krall comms, and Raid HUD with Hero & Orbital Overdrive controls.
    ============================================================================ */
-import { BDEF, TROOPS, PLANETS, DEPTS, OBSTACLES, RESOURCES, buildingLabel } from './config.js';
-import { state, session, on, emit, notify, saveGame, countB, getHqLvl, totalArmy, getArmyUsed, getArmyCap, getStorageCaps, getPower, getPopCap, getBuilderStats, addXP, canAfford, spend } from './state.js';
+import { BDEF, TROOPS, HERO_SUIT, PLANETS, DEPTS, OBSTACLES, RESOURCES, buildingLabel } from './config.js';
+import { state, session, on, saveGame, countB, getHqLvl, hasHeroPad, getHeroStats, totalArmy, getArmyUsed, getArmyCap, getStorageCaps, getPower, getPopCap, getBuilderStats, addXP } from './state.js';
 import { SFX } from './audio.js';
-import { cam, zoomBy, recenterCamera } from './isoMath.js';
+import { zoomBy, recenterCamera } from './isoMath.js';
 import { scene } from './entities.js';
-import { startPlacing, startMoving, cancelPlacement, collectBuilding, collectAll, startUpgrade, upgradeInfo, rushBuild, rushCost, rushClear, startClear, placementBlocker, claimTribute } from './city.js';
-import { startPlanetRaid, selectTroop, finishRaid, closeRaid } from './combat.js';
+import { startPlacing, startMoving, cancelPlacement, collectBuilding, collectAll, startUpgrade, upgradeInfo, rushBuild, rushCost, rushClear, startClear, placementBlocker, claimTribute, upgradeHeroSuit } from './city.js';
+import { startPlanetRaid, selectTroop, triggerOrbitalOverdrive, finishRaid, closeRaid } from './combat.js';
 import { SPEAKERS, DIALOGUES, LORE, OBJECTIVES, CHAPTERS, currentObjective, objectiveDone, claimObjective } from './story.js';
 import { drawPortrait } from './portraits.js';
 
@@ -28,15 +28,29 @@ export function toast(msg, col = 'var(--gem)') {
 }
 
 export function openModal(id) {
-  SFX.click();
+  SFX.uiOpen();
   $(id).classList.add('open');
   if (id === 'modal-shop') renderShop();
   if (id === 'modal-army') renderArmyModal();
+  if (id === 'modal-hero') renderHeroModal();
   if (id === 'modal-lab') renderLabModal();
   if (id === 'modal-galaxy') renderGalaxyModal();
   if (id === 'modal-logs') { renderLogs(); $('btn-logs').classList.remove('new'); }
 }
 export function closeModal(id) { $(id).classList.remove('open'); }
+
+/** Sync mute & orbital lighting toggle button icons with current settings. */
+export function syncUtilityButtons() {
+  const eclipse = state.settings && state.settings.lighting === 'eclipse';
+  const lBtn = $('btn-lighting');
+  if (lBtn) {
+    lBtn.textContent = eclipse ? '🌒' : '☀️';
+    lBtn.classList.toggle('btn-purple', eclipse);
+    lBtn.title = eclipse ? 'Orbital Lighting: Earthshine Eclipse (tap for Lunar Day)' : 'Orbital Lighting: Lunar Day (tap for Earthshine Eclipse)';
+  }
+  const mBtn = $('btn-mute');
+  if (mBtn) mBtn.textContent = SFX.muted ? '🔇' : '🔊';
+}
 
 // ---------------------------------------------------------------------------
 // HUD
@@ -67,7 +81,9 @@ export function updateHUD() {
   const o = currentObjective();
   if (!o) {
     $('m-tag').textContent = '📡 CHAPTER 1 COMPLETE';
-    $('m-desc').textContent = 'Keep expanding. Xylar raids and new sectors are coming.';
+    $('m-desc').textContent = hasHeroPad(state)
+      ? 'Upgrade Vance’s Exo-Suit & fortify for Xylar raids.'
+      : 'Build a Hero Pad (HQ Lv.2) to equip Commander Vance!';
     $('m-rew').textContent = ''; $('btn-claim-m').style.display = 'none'; box.classList.remove('done');
     return;
   }
@@ -80,7 +96,7 @@ export function updateHUD() {
 }
 
 // ---------------------------------------------------------------------------
-// Shop / Army / Lab / Galaxy / Logs
+// Shop / Army / Hero Exo-Suit / Lab / Galaxy / Logs
 // ---------------------------------------------------------------------------
 function costsHtml(d) {
   return `${d.costReg ? `<span style="color:var(--gold)">⛏ ${d.costReg}</span>` : ''}
@@ -95,7 +111,7 @@ function renderShop() {
   DEPTS.forEach(d => {
     const btn = document.createElement('button');
     btn.className = `tab-btn ${activeDept === d.id ? 'active' : ''}`; btn.textContent = d.name;
-    btn.onclick = () => { activeDept = d.id; renderShop(); };
+    btn.onclick = () => { activeDept = d.id; SFX.click(); renderShop(); };
     tabs.appendChild(btn);
   });
   const grid = $('shop-cards'); grid.innerHTML = '';
@@ -116,6 +132,27 @@ function renderShop() {
 function renderArmyModal() {
   const used = getArmyUsed(state), cap = getArmyCap(state);
   $('m-army-cap').textContent = `${used} / ${cap}`;
+
+  // Hero Pad summary banner inside Army modal
+  const banner = $('army-hero-banner');
+  const padBuilt = hasHeroPad(state);
+  const suit = getHeroStats(state);
+  if (padBuilt) {
+    banner.innerHTML = `
+      <div>
+        <div style="font-weight:900; font-size:13px; color:#fff;">🦾 Commander Vance — <span style="color:${suit.color}">${suit.name} (Lv.${suit.lvl})</span></div>
+        <div style="font-size:11px; color:var(--muted); margin-top:2px;">HP ${suit.hp} • DMG ${suit.dmg} • Ability: ⚡ Orbital Overdrive (+${suit.overdrive.shield} shield, ${Math.round((suit.overdrive.fireMult - 1) * 100)}% fire rate)</div>
+      </div>
+      <button class="btn btn-sm btn-cyan" id="btn-open-hero-from-army">Exo-Suit Armory</button>`;
+    banner.querySelector('#btn-open-hero-from-army').onclick = () => { closeModal('modal-army'); openModal('modal-hero'); };
+  } else {
+    banner.innerHTML = `
+      <div>
+        <div style="font-weight:800; font-size:13px; color:#cbd5e1;">🦾 Commander Vance Hero Unit (Locked)</div>
+        <div style="font-size:11px; color:var(--muted); margin-top:2px;">Build a <strong>Hero Pad</strong> (Military Shop, requires HQ Lv.2) to deploy Vance into raids with Orbital Overdrive.</div>
+      </div>`;
+  }
+
   const grid = $('army-cards'); grid.innerHTML = '';
   const hasBar = countB(state, 'barracks') > 0, hq = getHqLvl(state);
   Object.entries(TROOPS).forEach(([key, t]) => {
@@ -137,6 +174,51 @@ function renderArmyModal() {
   });
 }
 
+function renderHeroModal() {
+  const body = $('hero-body');
+  const padBuilt = hasHeroPad(state);
+  const cur = getHeroStats(state);
+  const next = cur.lvl < 5 ? HERO_SUIT[cur.lvl + 1] : null;
+  const canUp = padBuilt && next && state.xeno >= next.costXeno;
+
+  body.innerHTML = `
+    <div class="hero-header">
+      <canvas id="hero-portrait" width="160" height="160"></canvas>
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:11px; font-weight:800; color:var(--xeno); letter-spacing:0.8px; text-transform:uppercase;">EXO-SUIT MK.${cur.lvl} / 5</div>
+        <div style="font-size:17px; font-weight:900; color:${cur.color}; margin-top:2px;">${cur.name}</div>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">Persistent Hero Unit — deploys once per planetary raid and recovers automatically after battle.</div>
+      </div>
+    </div>
+    <div class="hero-stats-grid">
+      <div class="hero-stat"><span class="lbl">Armor HP</span><strong>${cur.hp}${next ? ` <small>→ ${next.hp}</small>` : ''}</strong></div>
+      <div class="hero-stat"><span class="lbl">Pulse DMG</span><strong>${cur.dmg}${next ? ` <small>→ ${next.dmg}</small>` : ''}</strong></div>
+      <div class="hero-stat"><span class="lbl">Range</span><strong>${cur.range}${next ? ` <small>→ ${next.range}</small>` : ''}</strong></div>
+      <div class="hero-stat"><span class="lbl">Speed</span><strong>${cur.speed.toFixed(2)}${next ? ` <small>→ ${next.speed.toFixed(2)}</small>` : ''}</strong></div>
+    </div>
+    <div class="overdrive-card">
+      <div style="font-weight:900; font-size:13px; color:var(--xeno);">⚡ Active Raid Ability: Orbital Overdrive</div>
+      <div style="font-size:12px; color:#cbd5e1; margin-top:4px; line-height:1.45;">
+        Surrounds Commander Vance and nearby allies (radius <strong>${cur.overdrive.radius}</strong> tiles) with a <strong>+${cur.overdrive.shield}</strong> energy shield,
+        <strong>+${Math.round((cur.overdrive.fireMult - 1) * 100)}%</strong> fire rate, and <strong>+${Math.round((cur.overdrive.speedMult - 1) * 100)}%</strong> speed for <strong>${cur.overdrive.duration}s</strong>
+        (Cooldown: ${cur.overdrive.cooldown}s).
+      </div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:4px;">
+      <div style="font-size:12px; color:var(--muted);">Available Xeno-Cores: <strong style="color:var(--xeno)">💠 ${Math.floor(state.xeno)}</strong></div>
+      ${next
+        ? `<button class="btn btn-cyan" id="btn-upgrade-hero" ${canUp ? '' : 'disabled'}>${!padBuilt ? 'Build Hero Pad First' : `⬆️ Upgrade to Lv.${next.lvl} (${next.costXeno}💠)`}</button>`
+        : `<span style="color:var(--green); font-weight:900; font-size:13px;">★ APEX EXO-SUIT MAXED</span>`}
+    </div>`;
+
+  const upBtn = body.querySelector('#btn-upgrade-hero');
+  if (upBtn) {
+    upBtn.onclick = () => {
+      if (upgradeHeroSuit()) renderHeroModal();
+    };
+  }
+}
+
 function renderLabModal() {
   const grid = $('lab-cards'); grid.innerHTML = '';
   Object.entries(TROOPS).forEach(([key, t]) => {
@@ -149,7 +231,7 @@ function renderLabModal() {
       <button class="btn btn-sm btn-cyan" style="width:100%; justify-content:center;" ${maxed || !afford ? 'disabled' : ''}>${maxed ? 'Max Level' : !afford ? 'Need Helium-3' : 'Research Upgrade'}</button></div>`;
     card.querySelector('button').onclick = () => {
       state.hel -= cost; state.troopLvl[key] = lvl + 1; addXP(35);
-      SFX.fanfare(); toast(`${t.name} upgraded to Lv.${lvl + 1}!`); updateHUD(); renderLabModal(); saveGame();
+      SFX.upgrade(); toast(`${t.name} upgraded to Lv.${lvl + 1}!`); updateHUD(); renderLabModal(); saveGame();
     };
     grid.appendChild(card);
   });
@@ -176,7 +258,7 @@ function renderGalaxyModal() {
       <div style="font-size:11px; color:${rec.stars >= 1 ? 'var(--green)' : 'var(--muted)'};">${rec.stars >= 1 ? '✅ Conquered Colony (sending tribute)' : `First Conquest: +${p.xeno}💠 + passive tribute`}</div>
       <button class="btn btn-sm btn-danger" style="width:100%; justify-content:center;" ${locked ? 'disabled' : ''}>${!hasPort ? 'Build Starport First' : hq < p.reqHq ? `Need HQ Lv.${p.reqHq}` : '🚀 RAID PLANET'}</button>`;
     card.querySelector('button').onclick = () => {
-      if (totalArmy(state) === 0) return toast('Train troops in your Space Barracks first!', 'var(--danger)');
+      if (totalArmy(state) === 0 && !hasHeroPad(state)) return toast('Train troops in your Space Barracks or build a Hero Pad first!', 'var(--danger)');
       closeModal('modal-galaxy'); startPlanetRaid(p);
     };
     grid.appendChild(card);
@@ -214,7 +296,7 @@ function setButtons(defs) {
 
 export function showActionBar() {
   const bar = $('action-bar');
-  if (!session.selectedId || session.mode !== 'city') { bar.style.display = 'none'; barSig = ''; return; }
+  if (!session.selectedId || session.mode !== 'city' || session.dialogueOpen) { bar.style.display = 'none'; barSig = ''; return; }
   const now = Date.now();
 
   if (session.selectedKind === 'obstacle') {
@@ -247,6 +329,7 @@ export function showActionBar() {
   } else {
     if (b.stored >= 1) defs.push({ label: `✨ Collect (${Math.floor(b.stored)})`, cls: 'btn-green', fn: () => collectBuilding(b) });
     if (b.type === 'barracks' || b.type === 'camp') defs.push({ label: '🪖 Train Troops', cls: 'btn-purple', fn: () => openModal('modal-army') });
+    if (b.type === 'heropad') defs.push({ label: `🦾 Exo-Suit (Lv.${getHeroStats(state).lvl})`, cls: 'btn-gold', fn: () => openModal('modal-hero') });
     if (b.type === 'lab') defs.push({ label: '🔬 Research', cls: 'btn-cyan', fn: () => openModal('modal-lab') });
     if (b.type === 'starport') defs.push({ label: '🌌 Galaxy Map', cls: 'btn-gold', fn: () => openModal('modal-galaxy') });
     const u = upgradeInfo(b);
@@ -267,12 +350,41 @@ function refreshPlacementBanner() {
 }
 
 // ---------------------------------------------------------------------------
-// Raid HUD
+// Raid HUD (with Hero deployment card + manual Orbital Overdrive button)
 // ---------------------------------------------------------------------------
 const CITY_HUD = ['hud-tl', 'hud-bl', 'hud-br', 'hud-tc'];
 function renderRaidTray() {
   const raid = session.raid; if (!raid) return;
   const wrap = $('raid-troop-cards'); wrap.innerHTML = '';
+
+  // Commander Vance Hero Card & Orbital Overdrive button
+  if (raid.heroReady || raid.hero) {
+    const suit = getHeroStats(state);
+    const hBtn = document.createElement('button');
+    hBtn.className = `t-card hero-card ${raid.selectedTroop === 'hero' ? 'active' : ''}`;
+    hBtn.disabled = !raid.heroReady;
+    const status = raid.heroReady ? 'READY' : (raid.hero && raid.hero.hp > 0 ? 'IN BATTLE' : 'EVAC');
+    hBtn.innerHTML = `<span>🦾 Vance <small>Lv.${suit.lvl}</small></span><span class="t-cnt">${status}</span>`;
+    hBtn.onclick = () => selectTroop('hero');
+    wrap.appendChild(hBtn);
+
+    if (raid.hero && raid.hero.hp > 0) {
+      const odBtn = document.createElement('button');
+      const active = raid.hero.overdriveTimer > 0;
+      const ready = raid.overdriveCd <= 0;
+      odBtn.id = 'btn-orbital-overdrive';
+      odBtn.className = `t-card overdrive-btn ${ready ? 'ready' : active ? 'active' : ''}`;
+      odBtn.disabled = !ready;
+      odBtn.innerHTML = ready
+        ? '<span>⚡ ORBITAL OVERDRIVE</span>'
+        : active
+          ? `<span>⚡ OVERDRIVE ${Math.ceil(raid.hero.overdriveTimer)}s</span>`
+          : `<span>⚡ RECHARGE ${Math.ceil(raid.overdriveCd)}s</span>`;
+      odBtn.onclick = () => triggerOrbitalOverdrive();
+      wrap.appendChild(odBtn);
+    }
+  }
+
   Object.entries(TROOPS).forEach(([k, t]) => {
     const cnt = raid.armyLeft[k] || 0, btn = document.createElement('button');
     btn.className = `t-card ${raid.selectedTroop === k ? 'active' : ''}`; btn.disabled = cnt <= 0;
@@ -281,6 +393,7 @@ function renderRaidTray() {
     wrap.appendChild(btn);
   });
 }
+
 function updateRaidHUD() {
   const raid = session.raid; if (!raid) return;
   const m = Math.floor(raid.timer / 60), s = Math.floor(raid.timer % 60);
@@ -314,6 +427,7 @@ function advanceDialogue() {
 function closeDialogue() {
   dlg.open = false; dlg.lines = null; session.dialogueOpen = false;
   $('dialogue-box').classList.remove('open', 'krall');
+  showActionBar();
   saveGame();
 }
 function pumpDialogue() {
@@ -321,6 +435,7 @@ function pumpDialogue() {
   if ($('cutscene-canvas').style.display === 'block') return;
   dlg.lines = DIALOGUES[dlg.queue.shift()]; dlg.idx = 0; dlg.open = true; session.dialogueOpen = true;
   $('dialogue-box').classList.add('open');
+  showActionBar();
   openLine();
 }
 
@@ -334,7 +449,7 @@ export function showComm(who, text, secs = 8) {
   commWho = who; commTimer = secs; SFX.hail();
 }
 
-/** Per-frame UI animation (typewriter, portraits). */
+/** Per-frame UI animation (typewriter, dialogue/comm/hero portraits). */
 export function updateUI(dt, now) {
   pumpDialogue();
   const t = now * 0.001;
@@ -351,13 +466,18 @@ export function updateUI(dt, now) {
     commCtx.clearRect(0, 0, 96, 96); drawPortrait(commCtx, 96, 96, commWho, t);
     if (commTimer <= 0) $('comm-bubble').classList.remove('show');
   }
+  const heroPortrait = $('hero-portrait');
+  if (heroPortrait && $('modal-hero').classList.contains('open')) {
+    const hCtx = heroPortrait.getContext('2d');
+    hCtx.clearRect(0, 0, 160, 160);
+    drawPortrait(hCtx, 160, 160, 'vance', t);
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Wiring
 // ---------------------------------------------------------------------------
 export function initUI() {
-  // generic close buttons
   document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => closeModal(b.dataset.close); });
   $('btn-open-shop').onclick = () => openModal('modal-shop');
   $('btn-open-army').onclick = () => openModal('modal-army');
@@ -370,16 +490,24 @@ export function initUI() {
   $('btn-zoom-in').onclick = () => zoomBy(1.15);
   $('btn-zoom-out').onclick = () => zoomBy(0.87);
   $('btn-recenter').onclick = recenterCamera;
+  $('btn-lighting').onclick = () => {
+    const next = state.settings.lighting === 'eclipse' ? 'day' : 'eclipse';
+    state.settings.lighting = next;
+    syncUtilityButtons();
+    SFX.eclipse();
+    toast(next === 'eclipse' ? '🌒 Earthshine Eclipse — glowing conduits & relics intensified' : '☀️ Lunar Day — full solar illumination', next === 'eclipse' ? '#a78bfa' : 'var(--gold)');
+    saveGame();
+  };
   $('btn-mute').onclick = () => {
     SFX.setMuted(!SFX.muted); state.settings.muted = SFX.muted; SFX.init();
-    $('btn-mute').textContent = SFX.muted ? '🔇' : '🔊'; saveGame();
+    syncUtilityButtons(); saveGame();
   };
   $('btn-save').onclick = () => saveGame(false);
   $('btn-reset').onclick = () => openModal('modal-reset');
   $('btn-claim-m').onclick = () => { if (claimObjective()) updateHUD(); };
   $('btn-claim-tribute').onclick = () => { claimTribute(); renderGalaxyModal(); };
   $('dialogue-box').addEventListener('click', e => { if (e.target.id !== 'dlg-skip') advanceDialogue(); });
-  $('dlg-skip').onclick = e => { e.stopPropagation(); dlg.queue = dlg.queue.filter(() => false); closeDialogue(); };
+  $('dlg-skip').onclick = e => { e.stopPropagation(); dlg.queue = []; closeDialogue(); };
   $('comm-bubble').onclick = () => { commTimer = 0; $('comm-bubble').classList.remove('show'); };
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') { cancelPlacement(); document.querySelectorAll('.modal-bg.open').forEach(m => { if (m.id !== 'modal-result') m.classList.remove('open'); }); }
@@ -415,4 +543,6 @@ export function initUI() {
     $('raid-hud-top').style.display = 'none'; $('raid-tray').style.display = 'none';
     recenterCamera(); updateHUD();
   });
+
+  syncUtilityButtons();
 }
