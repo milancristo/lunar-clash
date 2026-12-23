@@ -769,6 +769,42 @@ body {
   resize: vertical; min-height: 68px; line-height: 1.35;
 }
 
+/* ============================================================================
+   GALACTIC LEADERBOARD, ASYNC PVP RIVALS & CALLSIGN EDITOR
+   ============================================================================ */
+#galaxy-commanders { display: none; flex-direction: column; gap: 10px; }
+.lb-subtabs { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.lb-my-card {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.22), rgba(15, 23, 42, 0.94));
+  border: 1px solid rgba(45, 212, 191, 0.48); border-radius: 12px; padding: 10px 12px;
+}
+.lb-my-stats { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #cbd5e1; }
+.lb-my-stats strong { color: #fff; }
+.lb-content { display: flex; flex-direction: column; gap: 10px; }
+.lb-sort-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+.lb-loading { text-align: center; padding: 18px; font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.lb-table-wrap { width: 100%; overflow-x: auto; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 12px; }
+.lb-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+.lb-table th {
+  background: rgba(15, 23, 42, 0.96); color: var(--muted); font-size: 10.5px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.5px; padding: 8px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+.lb-table td { padding: 8px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); color: #e2e8f0; white-space: nowrap; }
+.lb-table tr:last-child td { border-bottom: none; }
+.lb-table tr.me td { background: rgba(45, 212, 191, 0.14); color: #fff; }
+.you-tag {
+  display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px;
+  font-size: 9.5px; font-weight: 900; background: var(--xeno); color: #042f2e;
+}
+.planet-card.pvp-live-card {
+  border-color: rgba(45, 212, 191, 0.62);
+  background: radial-gradient(circle at top right, rgba(45, 212, 191, 0.18), rgba(15, 23, 42, 0.96));
+}
+.callsign-row { display: flex; gap: 8px; align-items: center; }
+.callsign-row .auth-input { flex: 1; padding: 7px 10px; font-size: 12.5px; }
+
+
 
 
 

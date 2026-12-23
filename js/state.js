@@ -42,6 +42,8 @@ export function createDefaultState() {
     troopLvl: { marine: 1, drone: 1, mech: 1, titan: 1, phase: 1 },
     planets: {},
     warp: { tier: 1, highest: 0, clears: 0 },
+    pvp: { wins: 0, attempts: 0 },
+    commanderName: '',
     tributeReg: 0, tributeHel: 0, tributeXeno: 0,
     settings: { muted: false, lighting: 'day' },
     // Milestone 1 start: only the crashed Aegis-9 hull (Command HQ Lv.1) stands.
@@ -92,6 +94,8 @@ const MIGRATIONS = {
       defense: { threat: 0, wave: 0, wins: 0, shieldUntil: 0 },
       alienTech: { shields: 0, phaseTroopers: 0, capacitor: 0, siphon: 0 },
       warp: { tier: 1, highest: 0, clears: 0 },
+      pvp: { wins: 0, attempts: 0 },
+      commanderName: '',
       tributeXeno: 0,
       settings: { muted: false, lighting: 'day' },
       obstacles: (s.obstacles || []).filter(o => ['boulder', 'crater', 'wreck', 'relic'].includes(o.kind))
@@ -122,6 +126,10 @@ export function migrate(raw) {
   out.warp.tier = Math.max(1, Number(out.warp.tier) || 1);
   out.warp.highest = Math.max(0, Number(out.warp.highest) || 0);
   out.warp.clears = Math.max(0, Number(out.warp.clears) || 0);
+  out.pvp = Object.assign(def.pvp, s.pvp || {});
+  out.pvp.wins = Math.max(0, Number(out.pvp.wins) || 0);
+  out.pvp.attempts = Math.max(0, Number(out.pvp.attempts) || 0);
+  out.commanderName = typeof s.commanderName === 'string' ? s.commanderName.trim().slice(0, 24) : '';
   out.tributeXeno = Number(s.tributeXeno) || 0;
   out.settings = Object.assign(createDefaultState().settings, s.settings || {});
   if (out.settings.lighting !== 'day' && out.settings.lighting !== 'eclipse') out.settings.lighting = 'day';
@@ -203,6 +211,18 @@ export function importSave(code) {
 // ---------- Derived stats ----------
 export function countB(s, t) { return s.buildings.filter(b => b.type === t).length; }
 export function getHqLvl(s) { const h = s.buildings.find(b => b.type === 'hq'); return h ? h.level : 1; }
+export function getTotalStars(s) {
+  return Object.values(s.planets || {}).reduce((sum, p) => sum + (Number(p && p.stars) || 0), 0);
+}
+export function getCommanderProfile(s, fallbackName = 'Cmdr. Vance') {
+  const hqLevel = getHqLvl(s);
+  const warpHighest = Math.max(0, Number(s.warp && s.warp.highest) || 0);
+  const totalStars = getTotalStars(s);
+  const pvpWins = Math.max(0, Number(s.pvp && s.pvp.wins) || 0);
+  const powerScore = hqLevel * 1000 + warpHighest * 500 + totalStars * 100 + pvpWins * 150;
+  const commanderName = (s.commanderName && s.commanderName.trim()) || fallbackName || 'Cmdr. Vance';
+  return { commanderName, hqLevel, warpHighest, totalStars, pvpWins, powerScore };
+}
 export function getStarportLvl(s) {
   const sp = s.buildings.find(b => b.type === 'starport' && b.buildEnd === 0);
   return sp ? sp.level : 0;

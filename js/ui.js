@@ -5,21 +5,23 @@
    Raid + Home-Base Defense Wave HUDs.
    ============================================================================ */
 import { BDEF, TROOPS, HERO_SUIT, ALIEN_TECH, PLANETS, GALAXY_ACTS, DEPTS, OBSTACLES, RESOURCES, buildingLabel } from './config.js';
-import { state, session, on, saveGame, countB, getHqLvl, getStarportLvl, hasJumpgate, hasHeroPad, getHeroStats, getAlienTechLvl, getXenoYieldMult, totalArmy, getArmyUsed, getArmyCap, getStorageCaps, getPower, getPopCap, getBuilderStats, addXP, exportSaveJson, importSave } from './state.js';
+import { state, session, on, saveGame, countB, getHqLvl, getStarportLvl, hasJumpgate, hasHeroPad, getHeroStats, getAlienTechLvl, getXenoYieldMult, totalArmy, getArmyUsed, getArmyCap, getStorageCaps, getPower, getPopCap, getBuilderStats, getCommanderProfile, addXP, exportSaveJson, importSave } from './state.js';
 import { SFX } from './audio.js';
 import { zoomBy, recenterCamera } from './isoMath.js';
 import { scene } from './entities.js';
 import { startPlacing, startMoving, cancelPlacement, collectBuilding, collectAll, startUpgrade, upgradeInfo, rushBuild, rushCost, rushClear, startClear, placementBlocker, claimTribute, upgradeHeroSuit, researchAlienTech } from './city.js';
-import { startPlanetRaid, startWarpRaid, selectTroop, triggerOrbitalOverdrive, finishRaid, closeRaid, startDefenseWave, finishDefense, closeDefense } from './combat.js';
+import { startPlanetRaid, startWarpRaid, startPvpRaid, selectTroop, triggerOrbitalOverdrive, finishRaid, closeRaid, startDefenseWave, finishDefense, closeDefense } from './combat.js';
 import { SPEAKERS, DIALOGUES, LORE, OBJECTIVES, CHAPTERS, currentObjective, objectiveDone, claimObjective } from './story.js';
 import { drawPortrait } from './portraits.js';
-import { cloud, signInWithGoogle, signInWithEmail, signUpWithEmail, sendPasswordReset, signOutCloud, syncNow, resolveConflict } from './cloudSave.js';
+import { cloud, signInWithGoogle, signInWithEmail, signUpWithEmail, sendPasswordReset, signOutCloud, syncNow, resolveConflict, updateCommanderCallsign, fetchLeaderboard, fetchPvpBases } from './cloudSave.js';
 
 const $ = id => document.getElementById(id);
 let activeDept = 'civic';
 let activeLabTab = 'human'; // 'human' | 'alien'
-let activeGalaxyAct = 1;    // 1 (Moon) | 2 (Solar System) | 3 (Deep Space)
+let activeGalaxyAct = 1;    // 1 (Moon) | 2 (Solar System) | 3 (Deep Space) | 'commanders'
 let selectedWarpTier = 1;
+let activeLbTab = 'leaderboard'; // 'leaderboard' | 'pvp'
+let activeLbSort = 'powerScore'; // 'powerScore' | 'warpHighest' | 'totalStars' | 'pvpWins'
 
 // ---------------------------------------------------------------------------
 // Toasts & modals
@@ -44,6 +46,7 @@ export function openModal(id) {
     if (selectedWarpTier < 1 || selectedWarpTier > maxWarp) selectedWarpTier = maxWarp;
     renderGalaxyModal();
   }
+  if (id === 'modal-leaderboard') renderCommandersHub($('lb-body'), 'modal-leaderboard');
   if (id === 'modal-logs') { renderLogs(); $('btn-logs').classList.remove('new'); }
   if (id === 'modal-account') renderAccountModal();
 }
@@ -67,6 +70,11 @@ export function syncUtilityButtons() {
 export function updateHUD() {
   const caps = getStorageCaps(state);
   $('ui-lvl').textContent = state.level;
+  const cmdNameEl = document.querySelector('.cmd-name');
+  if (cmdNameEl) {
+    const label = (state.commanderName && state.commanderName.trim()) || 'CMDR. VANCE';
+    cmdNameEl.textContent = `${label.toUpperCase()} • AEGIS BASE`;
+  }
   $('ui-xp-fill').style.width = `${Math.min(100, (state.xp / (state.level * 100)) * 100)}%`;
   $('ui-reg').innerHTML = `${Math.floor(state.reg)} <span class="max">/ ${caps.reg}</span>`;
   $('ui-hel').innerHTML = `${Math.floor(state.hel)} <span class="max">/ ${caps.hel}</span>`;
@@ -325,7 +333,7 @@ function renderGalaxyModal() {
   const xenoMult = getXenoYieldMult(state);
   const citadelWon = !!(state.planets.xylar_citadel && state.planets.xylar_citadel.stars >= 1);
 
-  // 3-Act tabs
+  // 3-Act tabs + Commanders (Leaderboard & Async PvP) tab
   const tabs = $('galaxy-tabs'); tabs.innerHTML = '';
   GALAXY_ACTS.forEach(a => {
     const actPlanets = PLANETS.filter(p => p.act === a.id);
@@ -337,11 +345,31 @@ function renderGalaxyModal() {
     btn.onclick = () => { activeGalaxyAct = a.id; SFX.click(); renderGalaxyModal(); };
     tabs.appendChild(btn);
   });
+  const cmdTab = document.createElement('button');
+  cmdTab.className = `tab-btn ${activeGalaxyAct === 'commanders' ? 'active' : ''}`;
+  cmdTab.dataset.act = 'commanders';
+  cmdTab.textContent = '🏆 Commanders (PvP)';
+  cmdTab.onclick = () => { activeGalaxyAct = 'commanders'; SFX.click(); renderGalaxyModal(); };
+  tabs.appendChild(cmdTab);
+
+  const actBanner = $('galaxy-act-banner');
+  const warpWrap = $('warp-sector-card');
+  const cmdWrap = $('galaxy-commanders');
+  const grid = $('galaxy-cards');
+
+  if (activeGalaxyAct === 'commanders') {
+    actBanner.innerHTML = '';
+    warpWrap.style.display = 'none';
+    grid.innerHTML = '';
+    cmdWrap.style.display = 'flex';
+    renderCommandersHub(cmdWrap, 'modal-galaxy');
+    return;
+  }
+  cmdWrap.style.display = 'none';
 
   // Act status banner (plus Victory Debrief Banner once Xylar Homeworld Citadel is defeated!)
   const curAct = GALAXY_ACTS.find(a => a.id === activeGalaxyAct) || GALAXY_ACTS[0];
   const actUnlocked = activeGalaxyAct === 1 || (activeGalaxyAct === 2 && hq >= 3 && spLvl >= 1) || (activeGalaxyAct === 3 && hq >= 4 && gateBuilt);
-  const actBanner = $('galaxy-act-banner');
   actBanner.innerHTML = `
     ${citadelWon ? `<div class="victory-debrief">🏆 <strong>CAMPAIGN VICTORY DEBRIEF</strong> — Archon Krall &amp; the Xylar Homeworld Citadel have fallen! Endless Warp Mastery is unlocked.</div>` : ''}
     <div class="atlas-banner ${actUnlocked ? 'unlocked' : 'locked'}">
@@ -355,7 +383,6 @@ function renderGalaxyModal() {
     </div>`;
 
   // Act 3: Endless "Uncharted Sector" Procedural Warp Raid Card
-  const warpWrap = $('warp-sector-card');
   if (activeGalaxyAct === 3) {
     const highest = (state.warp && state.warp.highest) || 0;
     const clears = (state.warp && state.warp.clears) || 0;
@@ -409,7 +436,7 @@ function renderGalaxyModal() {
   }
 
   // Planet cards for the selected Act
-  const grid = $('galaxy-cards'); grid.innerHTML = '';
+  grid.innerHTML = '';
   PLANETS.filter(p => p.act === activeGalaxyAct).forEach(p => {
     const rec = state.planets[p.id] || { stars: 0 };
     const needPort = (p.reqStarport || 0) > spLvl;
@@ -442,6 +469,208 @@ function renderGalaxyModal() {
     };
     grid.appendChild(card);
   });
+}
+
+// ---------------------------------------------------------------------------
+// Galactic Leaderboard & Async PvP Rival Bases Hub (shared by Modal + Atlas)
+// ---------------------------------------------------------------------------
+function escHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+const LB_SORTS = [
+  { id: 'powerScore',  label: '⚡ Power Score' },
+  { id: 'warpHighest', label: '🌀 Warp Tier' },
+  { id: 'totalStars',  label: '★ Campaign Stars' },
+  { id: 'pvpWins',     label: '⚔️ PvP Wins' }
+];
+
+let lbReqToken = 0;
+async function renderCommandersHub(container, modalToClose) {
+  if (!container) return;
+  const token = ++lbReqToken;
+  const fallbackName = (cloud.user && cloud.user.displayName) || 'Cmdr. Vance';
+  const myProf = getCommanderProfile(state, fallbackName);
+  const myUid = cloud.user ? cloud.user.uid : null;
+
+  container.innerHTML = `
+    <div class="lb-subtabs">
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="tab-btn ${activeLbTab === 'leaderboard' ? 'active' : ''}" data-lbtab="leaderboard">🏆 Top 25 Leaderboard</button>
+        <button class="tab-btn ${activeLbTab === 'pvp' ? 'active' : ''}" data-lbtab="pvp">⚔️ Rival Bases (PvP)</button>
+      </div>
+      <button class="btn btn-sm" data-lb-refresh title="Refresh live data">🔄 Refresh</button>
+    </div>
+    <div class="lb-my-card">
+      <div>
+        <div style="font-size:10.5px; color:var(--xeno); font-weight:800; letter-spacing:0.6px; text-transform:uppercase;">YOUR COMMANDER PROFILE</div>
+        <div style="font-size:15px; font-weight:900; color:#fff; margin-top:2px;">${escHtml(myProf.commanderName)} <span class="atlas-pill" data-my-rank>${myUid ? 'Syncing Rank...' : 'Guest • Local'}</span></div>
+      </div>
+      <div class="lb-my-stats">
+        <span>⚡ <strong>${myProf.powerScore.toLocaleString()}</strong></span>
+        <span>🏛️ HQ <strong>${myProf.hqLevel}</strong></span>
+        <span>🌀 T<strong>${myProf.warpHighest}</strong></span>
+        <span>★ <strong>${myProf.totalStars}</strong></span>
+        <span>⚔️ <strong>${myProf.pvpWins}</strong>W</span>
+      </div>
+    </div>
+    <div class="lb-content"><div class="lb-loading">Scanning Galactic Relay...</div></div>`;
+
+  container.querySelectorAll('[data-lbtab]').forEach(btn => {
+    btn.onclick = () => {
+      activeLbTab = btn.dataset.lbtab;
+      SFX.click();
+      renderCommandersHub(container, modalToClose);
+    };
+  });
+  container.querySelector('[data-lb-refresh]').onclick = () => {
+    SFX.click();
+    renderCommandersHub(container, modalToClose);
+  };
+
+  const content = container.querySelector('.lb-content');
+  const rankBadge = container.querySelector('[data-my-rank]');
+
+  if (activeLbTab === 'leaderboard') {
+    const sortBar = document.createElement('div');
+    sortBar.className = 'lb-sort-bar';
+    LB_SORTS.forEach(s => {
+      const b = document.createElement('button');
+      b.className = `btn btn-sm ${activeLbSort === s.id ? 'btn-cyan' : ''}`;
+      b.dataset.sort = s.id;
+      b.textContent = s.label;
+      b.onclick = () => {
+        activeLbSort = s.id;
+        SFX.click();
+        renderCommandersHub(container, modalToClose);
+      };
+      sortBar.appendChild(b);
+    });
+    content.innerHTML = '';
+    content.appendChild(sortBar);
+
+    const listWrap = document.createElement('div');
+    listWrap.innerHTML = '<div class="lb-loading">Fetching top 25 commanders...</div>';
+    content.appendChild(listWrap);
+
+    const res = await fetchLeaderboard(activeLbSort, 25);
+    if (token !== lbReqToken) return;
+
+    if (!res.ok || res.offline) {
+      if (rankBadge) rankBadge.textContent = 'Offline • Personal Best';
+      listWrap.innerHTML = `
+        <div class="cloud-status-row offline">
+          <strong>📴 Offline / Galactic Relay Unavailable</strong>
+          <span>Showing your local personal best stats. Sign in while online to compete on the global Top 25 Leaderboard.</span>
+        </div>
+        <div class="lb-table-wrap">
+          <table class="lb-table">
+            <thead><tr><th>#</th><th>Commander</th><th>HQ</th><th>Warp</th><th>Stars</th><th>PvP</th><th>Power</th></tr></thead>
+            <tbody>
+              <tr class="me">
+                <td>—</td>
+                <td><strong>${escHtml(myProf.commanderName)}</strong> <small>(You)</small></td>
+                <td>Lv.${myProf.hqLevel}</td>
+                <td>T${myProf.warpHighest}</td>
+                <td>★${myProf.totalStars}</td>
+                <td>${myProf.pvpWins}</td>
+                <td style="color:var(--gold); font-weight:900;">${myProf.powerScore.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>`;
+      return;
+    }
+
+    const entries = res.entries;
+    const myIdx = myUid ? entries.findIndex(e => e.uid === myUid) : -1;
+    if (rankBadge) {
+      rankBadge.textContent = myIdx >= 0 ? `Rank #${myIdx + 1}` : (myUid ? 'Outside Top 25' : 'Guest • Sign in to Rank');
+    }
+
+    if (entries.length === 0) {
+      listWrap.innerHTML = `
+        <div class="cloud-status-row">
+          <strong>🌌 Leaderboard Ready — Claim Rank #1!</strong>
+          <span>No commanders have published scores yet. Sign in via Account / Cloud Sync to post your colony to the Galactic Leaderboard.</span>
+        </div>`;
+      return;
+    }
+
+    const rowsHtml = entries.map((e, i) => {
+      const isMe = myUid && e.uid === myUid;
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+      return `
+        <tr class="${isMe ? 'me' : ''}">
+          <td style="font-weight:900;">${medal}</td>
+          <td><strong>${escHtml(e.commanderName)}</strong>${isMe ? ' <span class="you-tag">YOU</span>' : ''}</td>
+          <td>Lv.${e.hqLevel}</td>
+          <td>T${e.warpHighest}</td>
+          <td>★${e.totalStars}</td>
+          <td>${e.pvpWins}</td>
+          <td style="color:var(--gold); font-weight:900;">${e.powerScore.toLocaleString()}</td>
+        </tr>`;
+    }).join('');
+
+    listWrap.innerHTML = `
+      <div class="lb-table-wrap">
+        <table class="lb-table">
+          <thead><tr><th>Rank</th><th>Commander</th><th>HQ</th><th>Warp</th><th>Stars</th><th>PvP</th><th>Power</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+  } else {
+    // Rival Bases (Async PvP)
+    content.innerHTML = '<div class="lb-loading">Scanning rival lunar fortifications...</div>';
+    const res = await fetchPvpBases(20);
+    if (token !== lbReqToken) return;
+    if (rankBadge) rankBadge.textContent = res.offline ? 'Offline • NPC Rivals' : `${res.realCount} Live + NPC Rivals`;
+
+    const xenoMult = getXenoYieldMult(state);
+    content.innerHTML = `
+      <div class="cloud-status-row ${res.offline ? 'offline' : ''}">
+        <strong>⚔️ Asynchronous PvP Base Raids</strong>
+        <span>${res.offline
+          ? 'Offline mode: raid built-in NPC Rival Commander fortifications to earn Xeno-Cores and PvP Wins.'
+          : 'Scout and raid snapshots of rival commanders\' actual lunar bases. Defending colonies are never damaged.'}</span>
+      </div>
+      <div class="grid-cards" data-pvp-grid></div>`;
+
+    const pGrid = content.querySelector('[data-pvp-grid]');
+    res.bases.forEach(rival => {
+      const bList = Array.isArray(rival.buildings) ? rival.buildings : [];
+      const turrets = bList.filter(b => ['laser', 'mortar', 'railgun'].includes(b.type)).length;
+      const walls = bList.filter(b => b.type === 'wall').length;
+      const hqL = Math.max(1, Math.min(5, Number(rival.hqLevel) || 1));
+      const estReg = 480 + hqL * 260 + turrets * 45;
+      const estHel = 360 + hqL * 210 + turrets * 35;
+      const estXeno = Math.round((8 + hqL * 4 + Math.min(10, turrets)) * xenoMult);
+
+      const card = document.createElement('div');
+      card.className = `planet-card ${rival.isNpc ? '' : 'pvp-live-card'}`;
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div>
+            <div style="font-weight:900; font-size:14px; color:#fff;">${rival.isNpc ? '🤖' : '👨‍🚀'} ${escHtml(rival.commanderName)}</div>
+            <div style="font-size:11px; color:${rival.isNpc ? 'var(--gold)' : 'var(--xeno)'}; font-weight:700;">${escHtml(rival.callsignTag || 'Rival Commander')}</div>
+          </div>
+          <span class="atlas-pill">HQ Lv.${hqL}</span>
+        </div>
+        <div style="font-size:11px; color:#cbd5e1;">
+          ⚡ Power: <strong>${(rival.powerScore || 0).toLocaleString()}</strong> • 🔫 ${turrets} Turrets • 🧱 ${walls} Walls
+        </div>
+        <div style="font-size:11px; color:var(--muted);">
+          Est. Bounty: <strong style="color:var(--gold)">${estReg}⛏</strong> • <strong style="color:var(--helium)">${estHel}⚗</strong> • <strong style="color:var(--xeno)">+${estXeno}💠</strong>
+        </div>
+        <button class="btn btn-sm btn-danger" style="width:100%; justify-content:center;" data-raid-rival="${escHtml(rival.uid)}">⚔️ Scout &amp; Raid</button>`;
+      card.querySelector('button').onclick = () => {
+        if (totalArmy(state) === 0 && !hasHeroPad(state)) return toast('Train troops in your Space Barracks or build a Hero Pad first!', 'var(--danger)');
+        if (modalToClose) closeModal(modalToClose);
+        startPvpRaid(rival);
+      };
+      pGrid.appendChild(card);
+    });
+  }
 }
 
 function renderLogs() {
@@ -596,29 +825,42 @@ function renderAccountModal(msg = '', msgType = '') {
 
   // 2. Signed-In Commander View
   if (cloud.user) {
+    const prof = getCommanderProfile(state, cloud.user.displayName);
     body.innerHTML = `
       <div class="cloud-profile">
         <div class="cloud-avatar">👨‍🚀</div>
         <div style="flex:1; min-width:0;">
-          <div style="font-weight:900; font-size:15px; color:#fff; overflow:hidden; text-overflow:ellipsis;">${cloud.user.displayName}</div>
-          <div style="font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis;">${cloud.user.email || 'Connected Account'}</div>
+          <div style="font-weight:900; font-size:15px; color:#fff; overflow:hidden; text-overflow:ellipsis;">${escHtml(prof.commanderName)}</div>
+          <div style="font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis;">${escHtml(cloud.user.email || 'Connected Account')}</div>
           <div style="margin-top:6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span class="cloud-badge ${cloud.status}">${b.ico} ${b.text}</span>
             <span style="font-size:11px; color:var(--muted);">Last sync: ${fmtTime(cloud.lastSyncedAt)}</span>
           </div>
         </div>
       </div>
+      <form id="callsign-form" class="callsign-row">
+        <input type="text" id="callsign-input" class="auth-input" maxlength="24" minlength="2" placeholder="Public Commander Callsign" value="${escHtml(prof.commanderName)}">
+        <button type="submit" class="btn btn-sm btn-gold" id="btn-save-callsign">Save Callsign</button>
+      </form>
       ${msg || cloud.error ? `<div class="auth-msg ${msgType || (cloud.error ? 'err' : 'ok')}">${msg || cloud.error}</div>` : ''}
       <div style="font-size:12px; color:var(--muted); line-height:1.45;">
-        Your colony auto-syncs to <code>saves/${cloud.user.uid.slice(0, 8)}…</code> every 20 seconds and immediately after builds, relics, upgrades, and battles.
+        Private colony syncs to <code>saves/${cloud.user.uid.slice(0, 8)}…</code>. Public rank (⚡ ${prof.powerScore.toLocaleString()}) &amp; sanitized PvP layout publish to the Galactic Leaderboard.
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-cyan" id="btn-cloud-sync-now" style="flex:1; justify-content:center;" ${cloud.offline ? 'disabled' : ''}>🔄 Sync Now</button>
         <button class="btn btn-danger" id="btn-cloud-signout" style="justify-content:center;">Sign Out</button>
       </div>`;
+    body.querySelector('#callsign-form').onsubmit = async e => {
+      e.preventDefault();
+      const val = body.querySelector('#callsign-input').value;
+      const res = await updateCommanderCallsign(val);
+      if (!res.ok) return renderAccountModal(res.error, 'err');
+      SFX.upgrade();
+      renderAccountModal(`Callsign updated to "${res.name}" & published!`, 'ok');
+    };
     body.querySelector('#btn-cloud-sync-now').onclick = async () => {
       const ok = await syncNow(true);
-      renderAccountModal(ok ? 'Colony synced to cloud!' : (cloud.error || 'Sync failed.'), ok ? 'ok' : 'err');
+      renderAccountModal(ok ? 'Colony & Leaderboard synced to cloud!' : (cloud.error || 'Sync failed.'), ok ? 'ok' : 'err');
     };
     body.querySelector('#btn-cloud-signout').onclick = async () => {
       await signOutCloud();
@@ -910,6 +1152,7 @@ export function initUI() {
   $('btn-open-army').onclick = () => openModal('modal-army');
   $('btn-open-galaxy').onclick = () => openModal('modal-galaxy');
   $('btn-logs').onclick = () => openModal('modal-logs');
+  if ($('btn-leaderboard')) $('btn-leaderboard').onclick = () => openModal('modal-leaderboard');
   $('btn-account').onclick = () => openModal('modal-account');
   if ($('btn-title-account')) $('btn-title-account').onclick = () => openModal('modal-account');
   $('btn-collect-all').onclick = collectAll;
@@ -972,14 +1215,19 @@ export function initUI() {
     const isCitadelWin = p.id === 'xylar_citadel' && raid.stars >= 1;
     $('res-title').textContent = isCitadelWin
       ? '👑 XYLAR CITADEL DEFEATED!'
-      : p.isWarp
-        ? (raid.stars >= 1 ? `🌀 WARP TIER ${p.warpTier} CLEARED!` : `🌀 WARP TIER ${p.warpTier} ENDED`)
-        : (raid.stars >= 1 ? '🏆 PLANETARY VICTORY!' : '💥 RAID ENDED');
+      : p.isPvp
+        ? (raid.stars >= 1 ? '⚔️ PVP RAID VICTORY!' : '💥 PVP RAID ENDED')
+        : p.isWarp
+          ? (raid.stars >= 1 ? `🌀 WARP TIER ${p.warpTier} CLEARED!` : `🌀 WARP TIER ${p.warpTier} ENDED`)
+          : (raid.stars >= 1 ? '🏆 PLANETARY VICTORY!' : '💥 RAID ENDED');
     $('res-stars').innerHTML = [1, 2, 3].map(i => `<span class="${raid.stars >= i ? 'lit' : ''}">★</span>`).join('');
     $('res-sub').textContent = `${p.name} — ${raid.pct || 0}% destroyed`;
 
     let extra = '';
-    if (p.isWarp && raid.stars >= 1) {
+    if (p.isPvp && raid.stars >= 1) {
+      const wins = (state.pvp && state.pvp.wins) || 1;
+      extra = `<div style="margin-top:6px; color:var(--xeno); font-weight:800;">💠 PvP Bounty: +${raid.xenoAward || 0} Xeno-Cores<br><span style="color:var(--gold)">🏆 PvP Wins: ${wins} (+150 Power Score)</span><br><small style="color:var(--muted); font-weight:600;">Async snapshot raid — rival colony was not harmed.</small></div>`;
+    } else if (p.isWarp && raid.stars >= 1) {
       extra = `<div style="margin-top:6px; color:var(--xeno); font-weight:800;">💠 Warp Salvage: +${raid.xenoAward || 0} Xeno-Cores${raid.warpNewBest ? `<br><span style="color:var(--gold)">🌟 NEW HIGHEST WARP TIER: TIER ${p.warpTier}!</span>` : ''}</div>`;
     } else if (isCitadelWin) {
       extra = `<div class="victory-debrief" style="margin-top:8px; text-align:left;">🏆 <strong>CAMPAIGN VICTORY DEBRIEF</strong><br>Archon Krall's flagship Citadel has fallen! +${raid.xenoAward || p.xeno}💠 Xeno-Cores earned &amp; <strong>Endless Warp Mastery</strong> unlocked!</div>`;

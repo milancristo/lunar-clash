@@ -373,3 +373,81 @@ export const PLANETS = [
   }
 ];
 
+// ---------- Async PvP Public Base Snapshot Filter & Built-In NPC Rival Commanders ----------
+export const PVP_ALLOWED_TYPES = ['hq', 'laser', 'mortar', 'railgun', 'wall', 'extractor', 'refinery', 'vault', 'solar'];
+
+export const NPC_RIVALS = [
+  {
+    uid: 'npc_kaelen',
+    isNpc: true,
+    commanderName: 'Cmdr. Kaelen',
+    callsignTag: 'NPC Rival • Iron Crater',
+    hqLevel: 2,
+    warpHighest: 0,
+    totalStars: 9,
+    pvpWins: 2,
+    powerScore: 2 * 1000 + 0 * 500 + 9 * 100 + 2 * 150,
+    buildings: [
+      { type: 'hq', lvl: 2, gx: 10, gy: 10 },
+      { type: 'extractor', lvl: 2, gx: 7, gy: 10 },
+      { type: 'refinery', lvl: 2, gx: 14, gy: 10 },
+      { type: 'solar', lvl: 2, gx: 10, gy: 6 },
+      { type: 'vault', lvl: 2, gx: 10, gy: 14 },
+      { type: 'laser', lvl: 2, gx: 8, gy: 8 },
+      { type: 'laser', lvl: 2, gx: 13, gy: 13 },
+      { type: 'wall', lvl: 2, gx: 9, gy: 9 }, { type: 'wall', lvl: 2, gx: 10, gy: 9 }, { type: 'wall', lvl: 2, gx: 11, gy: 9 }, { type: 'wall', lvl: 2, gx: 12, gy: 9 },
+      { type: 'wall', lvl: 2, gx: 9, gy: 13 }, { type: 'wall', lvl: 2, gx: 10, gy: 13 }, { type: 'wall', lvl: 2, gx: 11, gy: 13 }, { type: 'wall', lvl: 2, gx: 12, gy: 13 }
+    ]
+  },
+  {
+    uid: 'npc_lyra',
+    isNpc: true,
+    commanderName: 'Cmdr. Lyra',
+    callsignTag: 'NPC Rival • Valkyrie Bastion',
+    hqLevel: 3,
+    warpHighest: 1,
+    totalStars: 18,
+    pvpWins: 5,
+    powerScore: 3 * 1000 + 1 * 500 + 18 * 100 + 5 * 150,
+    buildings: [
+      { type: 'hq', lvl: 3, gx: 10, gy: 10 },
+      { type: 'extractor', lvl: 3, gx: 6, gy: 10 },
+      { type: 'refinery', lvl: 3, gx: 15, gy: 10 },
+      { type: 'vault', lvl: 3, gx: 10, gy: 5 },
+      { type: 'solar', lvl: 3, gx: 10, gy: 16 },
+      { type: 'laser', lvl: 3, gx: 8, gy: 8 },
+      { type: 'laser', lvl: 3, gx: 13, gy: 8 },
+      { type: 'mortar', lvl: 2, gx: 8, gy: 13 },
+      { type: 'railgun', lvl: 2, gx: 13, gy: 13 },
+      { type: 'wall', lvl: 3, gx: 8, gy: 7 }, { type: 'wall', lvl: 3, gx: 9, gy: 7 }, { type: 'wall', lvl: 3, gx: 10, gy: 7 }, { type: 'wall', lvl: 3, gx: 11, gy: 7 }, { type: 'wall', lvl: 3, gx: 12, gy: 7 }, { type: 'wall', lvl: 3, gx: 13, gy: 7 },
+      { type: 'wall', lvl: 3, gx: 8, gy: 15 }, { type: 'wall', lvl: 3, gx: 9, gy: 15 }, { type: 'wall', lvl: 3, gx: 10, gy: 15 }, { type: 'wall', lvl: 3, gx: 11, gy: 15 }, { type: 'wall', lvl: 3, gx: 12, gy: 15 }, { type: 'wall', lvl: 3, gx: 13, gy: 15 }
+    ]
+  },
+  {
+    uid: 'npc_vex',
+    isNpc: true,
+    commanderName: 'Cmdr. Vex',
+    callsignTag: 'NPC Rival • Obsidian Vanguard',
+    hqLevel: 4,
+    warpHighest: 3,
+    totalStars: 28,
+    pvpWins: 9,
+    powerScore: 4 * 1000 + 3 * 500 + 28 * 100 + 9 * 150,
+    buildings: [
+      { type: 'hq', lvl: 4, gx: 10, gy: 10 },
+      { type: 'vault', lvl: 4, gx: 6, gy: 10 },
+      { type: 'vault', lvl: 4, gx: 15, gy: 10 },
+      { type: 'extractor', lvl: 4, gx: 10, gy: 5 },
+      { type: 'refinery', lvl: 4, gx: 10, gy: 16 },
+      { type: 'laser', lvl: 4, gx: 8, gy: 8 },
+      { type: 'laser', lvl: 4, gx: 13, gy: 8 },
+      { type: 'laser', lvl: 4, gx: 8, gy: 13 },
+      { type: 'mortar', lvl: 3, gx: 13, gy: 13 },
+      { type: 'railgun', lvl: 3, gx: 10, gy: 7 },
+      { type: 'railgun', lvl: 3, gx: 10, gy: 14 },
+      { type: 'wall', lvl: 4, gx: 7, gy: 7 }, { type: 'wall', lvl: 4, gx: 8, gy: 7 }, { type: 'wall', lvl: 4, gx: 9, gy: 7 }, { type: 'wall', lvl: 4, gx: 12, gy: 7 }, { type: 'wall', lvl: 4, gx: 13, gy: 7 }, { type: 'wall', lvl: 4, gx: 14, gy: 7 },
+      { type: 'wall', lvl: 4, gx: 7, gy: 15 }, { type: 'wall', lvl: 4, gx: 8, gy: 15 }, { type: 'wall', lvl: 4, gx: 9, gy: 15 }, { type: 'wall', lvl: 4, gx: 12, gy: 15 }, { type: 'wall', lvl: 4, gx: 13, gy: 15 }, { type: 'wall', lvl: 4, gx: 14, gy: 15 }
+    ]
+  }
+];
+

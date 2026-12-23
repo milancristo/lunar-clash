@@ -51,6 +51,7 @@
     <button class="btn btn-sm" id="btn-lighting" title="Orbital Lighting: Lunar Day / Earthshine Eclipse">☀️</button>
     <button class="btn btn-sm" id="btn-mute" title="Toggle Sound">🔊</button>
     <button class="btn btn-sm" id="btn-logs" title="Xylar Data Logs">📜</button>
+    <button class="btn btn-sm" id="btn-leaderboard" title="Galactic Leaderboard &amp; PvP Rivals">🏆</button>
     <button class="btn btn-sm" id="btn-account" title="Account / Cloud Sync">☁️</button>
     <button class="btn btn-sm" id="btn-save" title="Save">💾</button>
     <button class="btn btn-sm btn-danger" id="btn-reset" title="New Campaign">↺</button>
@@ -180,8 +181,15 @@
     <div class="tabs" id="galaxy-tabs"></div>
     <div id="galaxy-act-banner"></div>
     <div id="warp-sector-card" style="display:none;"></div>
+    <div id="galaxy-commanders" style="display:none;"></div>
     <div class="grid-cards" id="galaxy-cards"></div>
   </div>
+</div></div>
+
+<!-- GALACTIC LEADERBOARD & ASYNC PVP RIVALS -->
+<div class="modal-bg" id="modal-leaderboard"><div class="modal">
+  <div class="modal-head"><span class="modal-title">🏆 Galactic Leaderboard &amp; Rival Commanders (PvP)</span><button class="btn btn-sm" data-close="modal-leaderboard">✕ Close</button></div>
+  <div class="modal-body" id="lb-body"></div>
 </div></div>
 
 <!-- XYLAR DATA LOGS -->

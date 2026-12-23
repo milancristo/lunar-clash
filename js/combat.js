@@ -145,6 +145,51 @@ export function startWarpRaid(tier) {
   return sector;
 }
 
+/**
+ * Launch an asynchronous PvP snapshot raid against a rival commander's saved lunar layout.
+ * Never mutates the defending player's real saved colony.
+ */
+export function startPvpRaid(rival) {
+  const hqLvl = Math.max(1, Math.min(5, Number(rival && rival.hqLevel) || 1));
+  const rawList = Array.isArray(rival && rival.buildings) ? rival.buildings : [];
+  const layout = [];
+  rawList.forEach(item => {
+    const t = item.type || item.t;
+    const def = BDEF[t];
+    if (!def) return;
+    const s = def.size || 1;
+    const gx = Math.max(0, Math.min(GRID - s, Math.round(Number(item.gx) || 0)));
+    const gy = Math.max(0, Math.min(GRID - s, Math.round(Number(item.gy) || 0)));
+    const l = Math.max(1, Math.min(5, Number(item.lvl || item.l) || 1));
+    layout.push({ t, gx, gy, l });
+  });
+  if (!layout.some(b => b.t === 'hq')) {
+    layout.unshift({ t: 'hq', gx: 10, gy: 10, l: hqLvl });
+  }
+  const defCount = layout.filter(b => DEFENSE_TYPES.includes(b.t)).length;
+  const target = {
+    id: `pvp_${rival.uid || 'rival'}_${Date.now()}`,
+    act: 1,
+    isPvp: true,
+    isNpc: !!rival.isNpc,
+    rivalUid: rival.uid || 'npc',
+    rivalName: rival.commanderName || 'Rival Commander',
+    hqLevel: hqLvl,
+    name: `PvP • ${rival.commanderName || 'Rival Commander'}`,
+    tier: `Async PvP • HQ Lv.${hqLvl}`,
+    biome: 'lunar',
+    ground1: '#232b3e',
+    ground2: '#171d2c',
+    rim: '#38bdf8',
+    lootReg: 480 + hqLvl * 260 + defCount * 45,
+    lootHel: 360 + hqLvl * 210 + defCount * 35,
+    xeno: 8 + hqLvl * 4 + Math.min(10, defCount),
+    layout
+  };
+  startPlanetRaid(target);
+  return target;
+}
+
 // ===========================================================================
 // 1. OFFENSIVE PLANETARY & LUNAR OUTPOST RAIDS
 // ===========================================================================
@@ -287,7 +332,18 @@ export function finishRaid() {
   const p = raid.planet;
   let firstConq = false, xenoAward = 0, warpNewBest = false;
 
-  if (p.isWarp) {
+  if (p.isPvp) {
+    if (!state.pvp) state.pvp = { wins: 0, attempts: 0 };
+    state.pvp.attempts = (state.pvp.attempts || 0) + 1;
+    if (raid.stars >= 1) {
+      const starMult = raid.stars === 3 ? 1.25 : raid.stars === 2 ? 1.0 : 0.75;
+      xenoAward = Math.round((p.xeno || 10) * starMult * getXenoYieldMult(state));
+      addResources({ xeno: xenoAward });
+      state.pvp.wins = (state.pvp.wins || 0) + 1;
+      addXP(65 + (p.hqLevel || 1) * 15);
+      emit('pvpVictory', p, xenoAward);
+    }
+  } else if (p.isWarp) {
     if (raid.stars >= 1) {
       if (!state.warp) state.warp = { tier: 1, highest: 0, clears: 0 };
       const starMult = raid.stars === 3 ? 1.25 : raid.stars === 2 ? 1.0 : 0.75;

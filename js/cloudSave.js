@@ -8,8 +8,8 @@
    - Timestamp conflict prompt ("Load Cloud City" vs "Keep & Upload Local City").
    ============================================================================ */
 import { firebaseConfig } from './firebaseConfig.js';
-import { PLANETS, SAVE_KEY, SAVE_VERSION } from './config.js';
-import { state, on, emit, notify, replaceState, migrate, saveGame, getHqLvl, applyOfflineProgress } from './state.js';
+import { PLANETS, SAVE_KEY, SAVE_VERSION, PVP_ALLOWED_TYPES, NPC_RIVALS } from './config.js';
+import { state, on, emit, notify, replaceState, migrate, saveGame, getHqLvl, getCommanderProfile, applyOfflineProgress } from './state.js';
 
 const FB_CDN = 'https://www.gstatic.com/firebasejs/13.5.1';
 const DEBOUNCE_MS = 20000;
@@ -212,7 +212,38 @@ export async function resolveConflict(choice) {
   return ok;
 }
 
-/** Upload current colony state to `saves/{uid}`. */
+/** Build sanitized public leaderboard and PvP base documents (never includes email or raw save metadata). */
+export function buildPublicSnapshots(now = Date.now()) {
+  const fallback = (cloud.user && cloud.user.displayName) || 'Cmdr. Vance';
+  const prof = getCommanderProfile(state, fallback);
+  const leaderboardDoc = {
+    commanderName: prof.commanderName,
+    hqLevel: prof.hqLevel,
+    warpHighest: prof.warpHighest,
+    totalStars: prof.totalStars,
+    powerScore: prof.powerScore,
+    pvpWins: prof.pvpWins,
+    updatedAt: now
+  };
+  const buildings = (state.buildings || [])
+    .filter(b => PVP_ALLOWED_TYPES.includes(b.type))
+    .map(b => ({
+      type: b.type,
+      lvl: Math.max(1, Math.min(5, Number(b.level) || 1)),
+      gx: Math.round(Number(b.gx) || 0),
+      gy: Math.round(Number(b.gy) || 0)
+    }));
+  const pvpBaseDoc = {
+    commanderName: prof.commanderName,
+    hqLevel: prof.hqLevel,
+    powerScore: prof.powerScore,
+    buildings,
+    updatedAt: now
+  };
+  return { leaderboardDoc, pvpBaseDoc };
+}
+
+/** Upload current colony state to `saves/{uid}` and publish public leaderboard & PvP snapshots. */
 export async function syncNow(force = false) {
   clearTimeout(debounceTimer);
   debounceTimer = null;
@@ -237,6 +268,18 @@ export async function syncNow(force = false) {
     };
     const ref = fsMod.doc(db, 'saves', cloud.user.uid);
     await fsMod.setDoc(ref, payload, { merge: true });
+
+    // Publish lightweight public leaderboard & PvP base snapshot (best-effort so private save never fails)
+    try {
+      const { leaderboardDoc, pvpBaseDoc } = buildPublicSnapshots(now);
+      await Promise.all([
+        fsMod.setDoc(fsMod.doc(db, 'leaderboard', cloud.user.uid), leaderboardDoc, { merge: true }),
+        fsMod.setDoc(fsMod.doc(db, 'pvp_bases', cloud.user.uid), pvpBaseDoc, { merge: true })
+      ]);
+    } catch (_) {
+      // Ignore public collection permission/network issues without breaking private save sync
+    }
+
     cloud.lastSyncedAt = now;
     setStatus('synced');
     return true;
@@ -244,6 +287,100 @@ export async function syncNow(force = false) {
     setStatus('error', friendlyAuthError(err));
     return false;
   }
+}
+
+/** Update Commander Callsign locally and publish to Cloud Sync + Leaderboard + PvP snapshot. */
+export async function updateCommanderCallsign(rawName) {
+  const clean = String(rawName || '').replace(/[<>]/g, '').trim().slice(0, 24);
+  if (!clean || clean.length < 2) return { ok: false, error: 'Callsign must be 2–24 characters.' };
+  state.commanderName = clean;
+  saveGame(true);
+  emit('changed');
+  if (cloud.ready && cloud.user && !cloud.offline) {
+    await syncNow(true).catch(() => {});
+  }
+  return { ok: true, name: clean };
+}
+
+const VALID_SORTS = ['powerScore', 'warpHighest', 'totalStars', 'pvpWins'];
+
+/** Fetch top 25 commanders from Firestore `leaderboard` ordered by `sortBy` descending. */
+export async function fetchLeaderboard(sortBy = 'powerScore', limitN = 25) {
+  const field = VALID_SORTS.includes(sortBy) ? sortBy : 'powerScore';
+  if (!cloud.ready) await initCloud().catch(() => {});
+  if (!cloud.ready || !db || cloud.offline) {
+    return { ok: false, offline: true, entries: [], sortBy: field };
+  }
+  try {
+    const q = fsMod.query(
+      fsMod.collection(db, 'leaderboard'),
+      fsMod.orderBy(field, 'desc'),
+      fsMod.limit(limitN)
+    );
+    const snap = await fsMod.getDocs(q);
+    const entries = [];
+    snap.forEach(d => {
+      const data = d.data() || {};
+      entries.push({
+        uid: d.id,
+        commanderName: data.commanderName || 'Commander',
+        hqLevel: Number(data.hqLevel) || 1,
+        warpHighest: Number(data.warpHighest) || 0,
+        totalStars: Number(data.totalStars) || 0,
+        pvpWins: Number(data.pvpWins) || 0,
+        powerScore: Number(data.powerScore) || 0,
+        updatedAt: Number(data.updatedAt) || 0
+      });
+    });
+    return { ok: true, offline: false, entries, sortBy: field };
+  } catch (err) {
+    return { ok: false, offline: true, entries: [], sortBy: field, error: friendlyAuthError(err) };
+  }
+}
+
+/**
+ * Fetch real commander bases from Firestore `pvp_bases` (excluding current player's uid),
+ * falling back to 3 built-in NPC rival commander bases when few real players exist or offline.
+ */
+export async function fetchPvpBases(limitN = 20) {
+  const myUid = cloud.user ? cloud.user.uid : null;
+  if (!cloud.ready) await initCloud().catch(() => {});
+  let realBases = [];
+  let offline = false;
+
+  if (!cloud.ready || !db || cloud.offline) {
+    offline = true;
+  } else {
+    try {
+      const q = fsMod.query(
+        fsMod.collection(db, 'pvp_bases'),
+        fsMod.orderBy('powerScore', 'desc'),
+        fsMod.limit(limitN)
+      );
+      const snap = await fsMod.getDocs(q);
+      snap.forEach(d => {
+        if (myUid && d.id === myUid) return;
+        const data = d.data() || {};
+        if (!Array.isArray(data.buildings) || data.buildings.length === 0) return;
+        realBases.push({
+          uid: d.id,
+          isNpc: false,
+          commanderName: data.commanderName || 'Rival Commander',
+          callsignTag: 'Player Colony Snapshot',
+          hqLevel: Number(data.hqLevel) || 1,
+          powerScore: Number(data.powerScore) || 1000,
+          buildings: data.buildings,
+          updatedAt: Number(data.updatedAt) || 0
+        });
+      });
+    } catch (_) {
+      offline = true;
+    }
+  }
+
+  // Always include built-in NPC rival bases as fallback when fewer than 3 real players exist
+  const bases = realBases.length >= 3 ? realBases : [...realBases, ...NPC_RIVALS];
+  return { ok: !offline, offline, realCount: realBases.length, bases };
 }
 
 /** Debounced 20-second auto-sync on routine state mutations. */
