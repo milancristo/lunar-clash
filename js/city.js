@@ -1,0 +1,226 @@
+/* ============================================================================
+   city.js — home-base logic: placement, construction, upgrades, collection,
+   debris/relic clearing, passive production and galactic tribute.
+   Pure game logic: talks to the UI only through the event bus.
+   ============================================================================ */
+import { GRID, BDEF, OBSTACLES } from './config.js';
+import { state, session, emit, notify, addXP, addResources, canAfford, spend, getHqLvl, getPower, getStorageCaps, getBuilderStats, countB } from './state.js';
+import { burst, floater } from './renderer.js';
+import { render } from './renderer.js';
+
+// ---------------------------------------------------------------------------
+// Placement
+// ---------------------------------------------------------------------------
+export function canPlaceAt(gx, gy, size, ignoreId = null) {
+  if (gx < 0 || gy < 0 || gx + size > GRID || gy + size > GRID) return false;
+  for (const b of state.buildings) {
+    if (b.id === ignoreId) continue;
+    const bs = BDEF[b.type].size;
+    if (gx < b.gx + bs && gx + size > b.gx && gy < b.gy + bs && gy + size > b.gy) return false;
+  }
+  for (const o of state.obstacles) {
+    if (gx < o.gx + 1 && gx + size > o.gx && gy < o.gy + 1 && gy + size > o.gy) return false;
+  }
+  return true;
+}
+render.canPlace = canPlaceAt; // let the renderer validate its placement preview
+
+export function selectNone() { session.selectedId = null; session.selectedKind = null; emit('selection'); }
+export function select(id, kind) { session.selectedId = id; session.selectedKind = kind; emit('sfx', 'click'); emit('selection'); }
+
+export function startPlacing(type) {
+  session.placingType = type; session.movingBuildingId = null; selectNone();
+  emit('placement');
+}
+export function startMoving(id) {
+  session.movingBuildingId = id; session.placingType = null;
+  emit('placement');
+}
+export function cancelPlacement() {
+  session.placingType = null; session.movingBuildingId = null;
+  emit('placement');
+}
+
+/** Can the player start a new construction of `type` right now? Returns reason string or ''. */
+export function placementBlocker(type) {
+  const d = BDEF[type], pwr = getPower(state), eng = getBuilderStats(state);
+  if (getHqLvl(state) < d.reqHq) return `Requires HQ Lv.${d.reqHq}`;
+  if (countB(state, type) >= d.max) return 'Max Built';
+  if (d.pwrUse > 0 && pwr.used + d.pwrUse > pwr.cap) return 'Need Solar Array';
+  if (d.time > 0 && eng.free <= 0) return 'Engineers Busy';
+  if (!canAfford({ reg: d.costReg, hel: d.costHel })) return 'Need Resources';
+  return '';
+}
+
+/** Try to place/move at a tile. */
+export function tryPlaceAt(gx, gy) {
+  if (session.placingType) {
+    const type = session.placingType, d = BDEF[type];
+    if (!canPlaceAt(gx, gy, d.size)) { notify('Cannot place here!', 'var(--danger)'); emit('sfx', 'error'); return; }
+    const why = placementBlocker(type);
+    if (why) { notify(why, 'var(--danger)'); emit('sfx', 'error'); cancelPlacement(); return; }
+    spend({ reg: d.costReg, hel: d.costHel });
+    const nb = { id: state.nextId++, type, gx, gy, level: 1, stored: 0, buildEnd: d.time > 0 ? Date.now() + d.time * 1000 : 0 };
+    state.buildings.push(nb);
+    emit('sfx', 'build'); burst(gx + d.size / 2, gy + d.size / 2, '#38bdf8', 12);
+    if (type !== 'wall') cancelPlacement();
+    emit('changed');
+  } else if (session.movingBuildingId) {
+    const b = state.buildings.find(x => x.id === session.movingBuildingId);
+    if (b && canPlaceAt(gx, gy, BDEF[b.type].size, b.id)) {
+      b.gx = gx; b.gy = gy; emit('sfx', 'click'); cancelPlacement(); emit('changed');
+    } else { notify('Blocked tile!', 'var(--danger)'); emit('sfx', 'error'); }
+  }
+}
+
+/** Tap on the city grid when not placing: select a building or obstacle. */
+export function tapCity(gx, gy) {
+  const hitB = state.buildings.find(b => gx >= b.gx && gx < b.gx + BDEF[b.type].size && gy >= b.gy && gy < b.gy + BDEF[b.type].size);
+  if (hitB) {
+    if ((hitB.type === 'extractor' || hitB.type === 'refinery') && hitB.stored >= 12 && hitB.buildEnd === 0) collectBuilding(hitB);
+    select(hitB.id, 'building'); return;
+  }
+  const hitO = state.obstacles.find(o => o.gx === gx && o.gy === gy);
+  if (hitO) { select(hitO.id, 'obstacle'); return; }
+  selectNone();
+}
+
+// ---------------------------------------------------------------------------
+// Upgrades & rush
+// ---------------------------------------------------------------------------
+export function upgradeInfo(b) {
+  const d = BDEF[b.type];
+  if (b.level >= 5) return null;
+  const mult = Math.pow(1.75, b.level);
+  const reg = Math.round((b.type === 'hq' ? 350 : Math.max(90, d.costReg)) * mult);
+  const hel = Math.round((b.type === 'hq' ? 200 : Math.max(40, d.costHel)) * mult);
+  const time = Math.max(4, Math.round((d.time || 4) * (1 + b.level * 0.4)));
+  const needHq = b.type !== 'hq' && b.level >= getHqLvl(state);
+  return { reg, hel, time, needHq };
+}
+export function startUpgrade(b) {
+  const u = upgradeInfo(b);
+  if (!u) return;
+  if (u.needHq) return notify(`Need HQ Lv.${b.level + 1}`, 'var(--danger)');
+  if (getBuilderStats(state).free <= 0) { emit('sfx', 'error'); return notify('All Engineers are busy!', 'var(--danger)'); }
+  if (!canAfford(u)) { emit('sfx', 'error'); return notify('Not enough resources!', 'var(--danger)'); }
+  spend(u);
+  b.level++; b.buildEnd = Date.now() + u.time * 1000;
+  emit('sfx', 'build'); emit('changed');
+}
+export function rushCost(msRemaining) { return Math.max(1, Math.ceil(msRemaining / 1000 / 20)); }
+export function rushBuild(b) {
+  const cost = rushCost(b.buildEnd - Date.now());
+  if (state.xeno < cost) { emit('sfx', 'error'); return notify(`Need ${cost} Xeno-Core${cost > 1 ? 's' : ''}`, 'var(--danger)'); }
+  state.xeno -= cost; b.buildEnd = Date.now() - 1; // completes on next tick
+  emit('changed');
+}
+
+// ---------------------------------------------------------------------------
+// Collection
+// ---------------------------------------------------------------------------
+export function collectBuilding(b) {
+  if (b.stored < 1) return;
+  const amt = Math.floor(b.stored);
+  const isReg = b.type === 'extractor';
+  const got = addResources(isReg ? { reg: amt } : { hel: amt });
+  const k = isReg ? 'reg' : 'hel';
+  b.stored -= amt;
+  floater(b.gx + 1, b.gy + 1, `+${got[k] || 0} ${isReg ? '⛏' : '⚗'}`, isReg ? '#fbbf24' : '#c084fc');
+  burst(b.gx + 1, b.gy + 1, isReg ? '#fbbf24' : '#c084fc', 12);
+  emit('sfx', 'coin'); emit('changed');
+}
+export function collectAll() {
+  let any = false;
+  state.buildings.forEach(b => { if ((b.type === 'extractor' || b.type === 'refinery') && b.buildEnd === 0 && b.stored >= 1) { collectBuilding(b); any = true; } });
+  if (!any) notify('No resources ready to collect yet.');
+}
+
+// ---------------------------------------------------------------------------
+// Debris / relic clearing
+// ---------------------------------------------------------------------------
+export function startClear(o) {
+  const def = OBSTACLES[o.kind];
+  if (getBuilderStats(state).free <= 0) { emit('sfx', 'error'); return notify('All Engineers are busy!', 'var(--danger)'); }
+  if (!canAfford(def.cost)) { emit('sfx', 'error'); return notify('Not enough resources!', 'var(--danger)'); }
+  spend(def.cost);
+  o.clearEnd = Date.now() + def.time * 1000;
+  emit('sfx', 'build'); emit('changed');
+}
+export function rushClear(o) {
+  if (state.xeno < 1) { emit('sfx', 'error'); return notify('Need 1 Xeno-Core', 'var(--danger)'); }
+  state.xeno -= 1; o.clearEnd = Date.now() - 1; emit('changed');
+}
+
+const rand = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
+
+function finishClear(o, index) {
+  const def = OBSTACLES[o.kind];
+  const reward = {};
+  Object.entries(def.reward).forEach(([k, range]) => { const v = rand(range); if (v > 0) reward[k] = v; });
+  const got = addResources(reward);
+  addXP(def.xp);
+  const cx = o.gx + 0.5, cy = o.gy + 0.5;
+  const parts = [];
+  if (got.reg) parts.push(`+${got.reg} ⛏`);
+  if (got.hel) parts.push(`+${got.hel} ⚗`);
+  if (got.xeno) parts.push(`+${got.xeno} 💠`);
+  floater(cx, cy, parts.join(' '), got.xeno ? '#2dd4bf' : '#fbbf24');
+  burst(cx, cy, got.xeno ? '#2dd4bf' : '#fbbf24', 16);
+  emit('sfx', got.xeno ? 'relic' : 'coin');
+  if (session.selectedId === o.id) { session.selectedId = null; session.selectedKind = null; }
+  state.obstacles.splice(index, 1);
+  state.story.cleared = (state.story.cleared || 0) + 1;
+  if (o.kind === 'wreck') state.story.wrecks = (state.story.wrecks || 0) + 1;
+  emit('obstacleCleared', o, got);
+  emit('selection'); emit('changed');
+}
+
+// ---------------------------------------------------------------------------
+// Per-frame economy tick
+// ---------------------------------------------------------------------------
+export function tickCity(dt, planets) {
+  const epoch = Date.now();
+  const pwr = getPower(state);
+  const eff = pwr.used > pwr.cap ? 0.45 : 1.0; // brown-out slows production
+
+  state.buildings.forEach(b => {
+    if (b.buildEnd > 0 && b.buildEnd <= epoch) {
+      b.buildEnd = 0;
+      addXP(25);
+      burst(b.gx + BDEF[b.type].size / 2, b.gy + BDEF[b.type].size / 2, '#34d399', 14);
+      notify(`${BDEF[b.type].name} ${b.level > 1 ? `upgraded to Lv.${b.level}` : 'construction complete'}!`, 'var(--green)');
+      emit('sfx', 'fanfare');
+      emit('buildingDone', b);
+      emit('selection'); emit('changed');
+    }
+    if (b.buildEnd > 0) return;
+    const d = BDEF[b.type];
+    if (d.prodReg || d.prodHel) {
+      const nearPlaza = state.buildings.some(p => p.type === 'plaza' && p.buildEnd === 0 && Math.hypot(p.gx - b.gx, p.gy - b.gy) <= 5.5);
+      b.stored = Math.min(d.cap * b.level, (b.stored || 0) + (d.prodReg || d.prodHel) * b.level * eff * (nearPlaza ? 1.25 : 1) * dt);
+    }
+  });
+
+  for (let i = state.obstacles.length - 1; i >= 0; i--) {
+    const o = state.obstacles[i];
+    if (o.clearEnd > 0 && o.clearEnd <= epoch) finishClear(o, i);
+  }
+
+  // Passive Galactic Tribute from conquered colonies (planets list comes from combat/config)
+  if (planets) planets.forEach(p => {
+    if (state.planets[p.id] && state.planets[p.id].stars >= 1) {
+      state.tributeReg = Math.min(5000, state.tributeReg + (p.tribReg / 60) * dt);
+      state.tributeHel = Math.min(5000, state.tributeHel + (p.tribHel / 60) * dt);
+    }
+  });
+}
+
+export function claimTribute() {
+  const r = Math.floor(state.tributeReg), h = Math.floor(state.tributeHel);
+  addResources({ reg: r, hel: h });
+  state.tributeReg = 0; state.tributeHel = 0;
+  emit('sfx', 'coin');
+  notify(`Claimed Galactic Tribute: +${r}⛏ +${h}⚗`, 'var(--green)');
+  emit('changed');
+}

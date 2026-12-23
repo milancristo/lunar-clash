@@ -1,0 +1,418 @@
+/* ============================================================================
+   ui.js — all DOM work: HUD, modals, action bar, dialogue box, toasts,
+   ARIA tips / Krall comms, raid HUD. Game logic lives in other modules and
+   notifies the UI through the event bus.
+   ============================================================================ */
+import { BDEF, TROOPS, PLANETS, DEPTS, OBSTACLES, RESOURCES, buildingLabel } from './config.js';
+import { state, session, on, emit, notify, saveGame, countB, getHqLvl, totalArmy, getArmyUsed, getArmyCap, getStorageCaps, getPower, getPopCap, getBuilderStats, addXP, canAfford, spend } from './state.js';
+import { SFX } from './audio.js';
+import { cam, zoomBy, recenterCamera } from './isoMath.js';
+import { scene } from './entities.js';
+import { startPlacing, startMoving, cancelPlacement, collectBuilding, collectAll, startUpgrade, upgradeInfo, rushBuild, rushCost, rushClear, startClear, placementBlocker, claimTribute } from './city.js';
+import { startPlanetRaid, selectTroop, finishRaid, closeRaid } from './combat.js';
+import { SPEAKERS, DIALOGUES, LORE, OBJECTIVES, CHAPTERS, currentObjective, objectiveDone, claimObjective } from './story.js';
+import { drawPortrait } from './portraits.js';
+
+const $ = id => document.getElementById(id);
+let activeDept = 'civic';
+
+// ---------------------------------------------------------------------------
+// Toasts & modals
+// ---------------------------------------------------------------------------
+export function toast(msg, col = 'var(--gem)') {
+  const el = document.createElement('div');
+  el.className = 'toast'; el.style.borderLeftColor = col; el.textContent = msg;
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+  while ($('toasts').children.length > 5) $('toasts').firstChild.remove();
+}
+
+export function openModal(id) {
+  SFX.click();
+  $(id).classList.add('open');
+  if (id === 'modal-shop') renderShop();
+  if (id === 'modal-army') renderArmyModal();
+  if (id === 'modal-lab') renderLabModal();
+  if (id === 'modal-galaxy') renderGalaxyModal();
+  if (id === 'modal-logs') { renderLogs(); $('btn-logs').classList.remove('new'); }
+}
+export function closeModal(id) { $(id).classList.remove('open'); }
+
+// ---------------------------------------------------------------------------
+// HUD
+// ---------------------------------------------------------------------------
+export function updateHUD() {
+  const caps = getStorageCaps(state);
+  $('ui-lvl').textContent = state.level;
+  $('ui-xp-fill').style.width = `${Math.min(100, (state.xp / (state.level * 100)) * 100)}%`;
+  $('ui-reg').innerHTML = `${Math.floor(state.reg)} <span class="max">/ ${caps.reg}</span>`;
+  $('ui-hel').innerHTML = `${Math.floor(state.hel)} <span class="max">/ ${caps.hel}</span>`;
+  $('ui-xeno').innerHTML = `${Math.floor(state.xeno)} <span class="max">/ ${caps.xeno}</span>`;
+  $('bar-reg').style.width = `${Math.min(100, state.reg / caps.reg * 100)}%`;
+  $('bar-hel').style.width = `${Math.min(100, state.hel / caps.hel * 100)}%`;
+  $('bar-xeno').style.width = `${Math.min(100, state.xeno / caps.xeno * 100)}%`;
+
+  $('ui-pop').textContent = `${scene.citizens.length}/${getPopCap(state)}`;
+  const pwr = getPower(state), pEl = $('ui-pwr');
+  pEl.textContent = `${pwr.used}/${pwr.cap}`; pEl.style.color = pwr.used > pwr.cap ? 'var(--danger)' : '#fff';
+  const eng = getBuilderStats(state);
+  $('ui-eng').textContent = `${eng.free}/${eng.total}`;
+  $('ui-army').textContent = `${getArmyUsed(state)}/${getArmyCap(state)}`;
+  $('badge-tribute').style.display = (state.tributeReg >= 10 || state.tributeHel >= 10) ? 'block' : 'none';
+
+  // Objective tracker
+  const box = $('mission-box');
+  if (session.mode !== 'city') { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  const o = currentObjective();
+  if (!o) {
+    $('m-tag').textContent = '📡 CHAPTER 1 COMPLETE';
+    $('m-desc').textContent = 'Keep expanding. Xylar raids and new sectors are coming.';
+    $('m-rew').textContent = ''; $('btn-claim-m').style.display = 'none'; box.classList.remove('done');
+    return;
+  }
+  const done = objectiveDone(), ch = CHAPTERS.find(c => c.id === o.chapter);
+  $('m-tag').textContent = `📡 ${ch ? ch.title.toUpperCase() : 'OBJECTIVE'} • ${state.story.objIdx + 1}/${OBJECTIVES.length}`;
+  $('m-desc').textContent = o.text;
+  $('m-rew').textContent = 'Reward: ' + Object.entries(o.reward).map(([k, v]) => `+${v}${RESOURCES[k].icon}`).join(' ');
+  $('btn-claim-m').style.display = done ? 'inline-flex' : 'none';
+  box.classList.toggle('done', done);
+}
+
+// ---------------------------------------------------------------------------
+// Shop / Army / Lab / Galaxy / Logs
+// ---------------------------------------------------------------------------
+function costsHtml(d) {
+  return `${d.costReg ? `<span style="color:var(--gold)">⛏ ${d.costReg}</span>` : ''}
+    ${d.costHel ? `<span style="color:var(--helium)">⚗ ${d.costHel}</span>` : ''}
+    ${d.pwrUse ? `<span style="color:var(--green)">⚡ -${d.pwrUse}</span>` : ''}
+    ${d.pwrGen ? `<span style="color:var(--green)">⚡ +${d.pwrGen}</span>` : ''}
+    ${d.time ? `<span style="color:var(--muted)">⏱ ${d.time}s</span>` : ''}`;
+}
+
+function renderShop() {
+  const tabs = $('shop-tabs'); tabs.innerHTML = '';
+  DEPTS.forEach(d => {
+    const btn = document.createElement('button');
+    btn.className = `tab-btn ${activeDept === d.id ? 'active' : ''}`; btn.textContent = d.name;
+    btn.onclick = () => { activeDept = d.id; renderShop(); };
+    tabs.appendChild(btn);
+  });
+  const grid = $('shop-cards'); grid.innerHTML = '';
+  Object.entries(BDEF).forEach(([key, d]) => {
+    if (d.dept !== activeDept || key === 'hq') return;
+    const cur = countB(state, key), why = placementBlocker(key);
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `
+      <div><div class="card-h"><span>${d.icon} ${d.name}</span><span style="font-size:11px; color:var(--muted)">${cur}/${d.max}</span></div>
+      <div class="card-d">${d.desc}</div></div>
+      <div><div class="costs" style="margin-bottom:8px;">${costsHtml(d)}</div>
+      <button class="btn btn-sm btn-cyan" style="width:100%; justify-content:center;" ${why ? 'disabled' : ''}>${why || 'Place in Base'}</button></div>`;
+    card.querySelector('button').onclick = () => { closeModal('modal-shop'); startPlacing(key); };
+    grid.appendChild(card);
+  });
+}
+
+function renderArmyModal() {
+  const used = getArmyUsed(state), cap = getArmyCap(state);
+  $('m-army-cap').textContent = `${used} / ${cap}`;
+  const grid = $('army-cards'); grid.innerHTML = '';
+  const hasBar = countB(state, 'barracks') > 0, hq = getHqLvl(state);
+  Object.entries(TROOPS).forEach(([key, t]) => {
+    const lvl = state.troopLvl[key] || 1, mult = 1 + (lvl - 1) * 0.25;
+    const locked = !hasBar || hq < t.reqHq, full = used + t.space > cap, afford = state.hel >= t.costHel;
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `
+      <div><div class="card-h"><span>${t.icon} ${t.name} <small style="color:var(--gem)">Lv.${lvl}</small></span><span style="color:var(--gold)">x${state.army[key] || 0}</span></div>
+      <div class="card-d">${t.desc}</div>
+      <div style="font-size:11px; color:#cbd5e1; margin-top:4px;">HP: ${Math.round(t.hp * mult)} • DMG: ${Math.round(t.dmg * mult)} • Space: ${t.space}</div></div>
+      <div><div class="costs" style="margin-bottom:8px;"><span style="color:var(--helium)">⚗ ${t.costHel} Helium-3</span></div>
+      <button class="btn btn-sm btn-purple" style="width:100%; justify-content:center;" ${locked || full || !afford ? 'disabled' : ''}>
+      ${!hasBar ? 'Build Barracks' : hq < t.reqHq ? `Need HQ Lv.${t.reqHq}` : full ? 'Camps Full' : !afford ? 'Need Helium-3' : 'Train Unit'}</button></div>`;
+    card.querySelector('button').onclick = () => {
+      state.hel -= t.costHel; state.army[key] = (state.army[key] || 0) + 1;
+      SFX.build(); updateHUD(); renderArmyModal();
+    };
+    grid.appendChild(card);
+  });
+}
+
+function renderLabModal() {
+  const grid = $('lab-cards'); grid.innerHTML = '';
+  Object.entries(TROOPS).forEach(([key, t]) => {
+    const lvl = state.troopLvl[key] || 1, cost = Math.round(250 * Math.pow(1.8, lvl - 1)), maxed = lvl >= 5, afford = state.hel >= cost;
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `
+      <div><div class="card-h"><span>${t.icon} ${t.name}</span><span style="color:var(--gem)">Lv.${lvl} → ${lvl + 1}</span></div>
+      <div class="card-d">Permanently boosts ${t.name} HP &amp; damage by +25%.</div></div>
+      <div><div class="costs" style="margin-bottom:8px;"><span style="color:var(--helium)">⚗ ${cost} Helium-3</span></div>
+      <button class="btn btn-sm btn-cyan" style="width:100%; justify-content:center;" ${maxed || !afford ? 'disabled' : ''}>${maxed ? 'Max Level' : !afford ? 'Need Helium-3' : 'Research Upgrade'}</button></div>`;
+    card.querySelector('button').onclick = () => {
+      state.hel -= cost; state.troopLvl[key] = lvl + 1; addXP(35);
+      SFX.fanfare(); toast(`${t.name} upgraded to Lv.${lvl + 1}!`); updateHUD(); renderLabModal(); saveGame();
+    };
+    grid.appendChild(card);
+  });
+}
+
+function renderGalaxyModal() {
+  const banner = $('tribute-banner');
+  if (state.tributeReg >= 5 || state.tributeHel >= 5) {
+    banner.style.display = 'flex';
+    $('tribute-text').textContent = `Galactic Tribute Ready: +${Math.floor(state.tributeReg)}⛏  +${Math.floor(state.tributeHel)}⚗`;
+  } else banner.style.display = 'none';
+  const grid = $('galaxy-cards'); grid.innerHTML = '';
+  const hasPort = countB(state, 'starport') > 0, hq = getHqLvl(state);
+  PLANETS.forEach(p => {
+    const rec = state.planets[p.id] || { stars: 0 };
+    const locked = !hasPort || hq < p.reqHq;
+    const starsHtml = [1, 2, 3].map(i => `<span class="${rec.stars >= i ? 'lit' : ''}">★</span>`).join('');
+    const card = document.createElement('div'); card.className = `planet-card ${rec.stars >= 1 ? 'conquered' : ''}`;
+    card.innerHTML = `
+      <div style="display:flex; align-items:center; gap:10px;"><div class="p-orb" style="background:${p.orb}"></div>
+      <div><div style="font-weight:900; font-size:14px; color:#fff;">${p.name}</div><div style="font-size:11px; color:var(--gold); font-weight:700;">${p.tier}</div></div></div>
+      <div style="display:flex; justify-content:space-between; align-items:center;"><div class="stars" style="font-size:16px;">${starsHtml}</div>
+      <span style="font-size:11px; color:var(--muted);">Loot: ${p.lootReg}⛏ / ${p.lootHel}⚗</span></div>
+      <div style="font-size:11px; color:${rec.stars >= 1 ? 'var(--green)' : 'var(--muted)'};">${rec.stars >= 1 ? '✅ Conquered Colony (sending tribute)' : `First Conquest: +${p.xeno}💠 + passive tribute`}</div>
+      <button class="btn btn-sm btn-danger" style="width:100%; justify-content:center;" ${locked ? 'disabled' : ''}>${!hasPort ? 'Build Starport First' : hq < p.reqHq ? `Need HQ Lv.${p.reqHq}` : '🚀 RAID PLANET'}</button>`;
+    card.querySelector('button').onclick = () => {
+      if (totalArmy(state) === 0) return toast('Train troops in your Space Barracks first!', 'var(--danger)');
+      closeModal('modal-galaxy'); startPlanetRaid(p);
+    };
+    grid.appendChild(card);
+  });
+}
+
+function renderLogs() {
+  const body = $('logs-body'); body.innerHTML = '';
+  LORE.forEach((l, i) => {
+    const el = document.createElement('div');
+    const open = i < (state.story.logs || 0);
+    el.className = `log-entry ${open ? '' : 'locked'}`;
+    el.innerHTML = open ? `<div class="log-title">${l.title}</div><div class="log-text">${l.text}</div>`
+                        : `<div class="log-title">Log ${String(i + 1).padStart(2, '0')} — ENCRYPTED</div><div class="log-text">Excavate more Alien Relics to decrypt.</div>`;
+    body.appendChild(el);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Action bar (selected building / obstacle) and placement banner
+// ---------------------------------------------------------------------------
+let barSig = '';
+function setButtons(defs) {
+  const sig = defs.map(d => d.label + (d.disabled ? '!' : '')).join('|');
+  if (sig === barSig) return;
+  barSig = sig;
+  const wrap = $('ab-buttons'); wrap.innerHTML = '';
+  defs.forEach(d => {
+    const el = document.createElement('button');
+    el.className = `btn btn-sm ${d.cls || ''}`; el.textContent = d.label; el.disabled = !!d.disabled;
+    el.onclick = () => { d.fn(); showActionBar(); updateHUD(); };
+    wrap.appendChild(el);
+  });
+}
+
+export function showActionBar() {
+  const bar = $('action-bar');
+  if (!session.selectedId || session.mode !== 'city') { bar.style.display = 'none'; barSig = ''; return; }
+  const now = Date.now();
+
+  if (session.selectedKind === 'obstacle') {
+    const o = state.obstacles.find(x => x.id === session.selectedId);
+    if (!o) { bar.style.display = 'none'; return; }
+    const def = OBSTACLES[o.kind], rem = Math.max(0, Math.ceil((o.clearEnd - now) / 1000));
+    bar.style.display = 'flex';
+    $('ab-title').textContent = `${def.icon} ${def.name}`;
+    const cost = Object.entries(def.cost).map(([k, v]) => `${v}${RESOURCES[k].icon}`).join(' ');
+    const rew = Object.entries(def.reward).map(([k, [a, b]]) => `${a}-${b}${RESOURCES[k].icon}`).join(' ');
+    $('ab-sub').textContent = rem > 0 ? `Engineer working... ${rem}s remaining` : `${def.desc}  Salvage: ${rew}`;
+    setButtons(rem > 0
+      ? [{ label: '⚡ Rush (1💠)', cls: 'btn-cyan', fn: () => rushClear(o) }]
+      : [{ label: `🛠️ ${o.kind === 'relic' ? 'Excavate' : 'Clear'} (${cost})`, cls: 'btn-green', fn: () => startClear(o) }]);
+    return;
+  }
+
+  const b = state.buildings.find(x => x.id === session.selectedId);
+  if (!b) { bar.style.display = 'none'; return; }
+  const d = BDEF[b.type], rem = Math.max(0, Math.ceil((b.buildEnd - now) / 1000));
+  bar.style.display = 'flex';
+  $('ab-title').textContent = `${d.icon} ${buildingLabel(b.type, b.level)} (Lv.${b.level})`;
+  const wreck = b.type === 'hq' && b.level === 1;
+  $('ab-sub').textContent = rem > 0 ? `${b.level > 1 ? 'Upgrading' : 'Under construction'}... ${rem}s` : wreck ? '🔥 Smoldering wreck. Upgrade to repair the hull and unlock new tech.' : d.desc;
+
+  const defs = [];
+  if (rem > 0) {
+    const cost = rushCost(b.buildEnd - now);
+    defs.push({ label: `⚡ Rush (${cost}💠)`, cls: 'btn-cyan', fn: () => rushBuild(b) });
+  } else {
+    if (b.stored >= 1) defs.push({ label: `✨ Collect (${Math.floor(b.stored)})`, cls: 'btn-green', fn: () => collectBuilding(b) });
+    if (b.type === 'barracks' || b.type === 'camp') defs.push({ label: '🪖 Train Troops', cls: 'btn-purple', fn: () => openModal('modal-army') });
+    if (b.type === 'lab') defs.push({ label: '🔬 Research', cls: 'btn-cyan', fn: () => openModal('modal-lab') });
+    if (b.type === 'starport') defs.push({ label: '🌌 Galaxy Map', cls: 'btn-gold', fn: () => openModal('modal-galaxy') });
+    const u = upgradeInfo(b);
+    if (u) defs.push({
+      label: u.needHq ? `Need HQ Lv.${b.level + 1}` : `${wreck ? '🔧 Repair' : '⬆️ Upgrade'} (${u.reg}⛏ ${u.hel}⚗)`,
+      cls: 'btn-cyan', disabled: u.needHq, fn: () => startUpgrade(b)
+    });
+    if (b.type !== 'hq') defs.push({ label: '✥ Move', fn: () => startMoving(b.id) });
+  }
+  setButtons(defs);
+}
+
+function refreshPlacementBanner() {
+  const type = session.placingType;
+  const on = type || session.movingBuildingId;
+  $('place-banner').style.display = on ? 'flex' : 'none';
+  $('place-text').textContent = type ? `Tap a green tile to place ${BDEF[type].name}` : 'Tap a green tile to move building';
+}
+
+// ---------------------------------------------------------------------------
+// Raid HUD
+// ---------------------------------------------------------------------------
+const CITY_HUD = ['hud-tl', 'hud-bl', 'hud-br', 'hud-tc'];
+function renderRaidTray() {
+  const raid = session.raid; if (!raid) return;
+  const wrap = $('raid-troop-cards'); wrap.innerHTML = '';
+  Object.entries(TROOPS).forEach(([k, t]) => {
+    const cnt = raid.armyLeft[k] || 0, btn = document.createElement('button');
+    btn.className = `t-card ${raid.selectedTroop === k ? 'active' : ''}`; btn.disabled = cnt <= 0;
+    btn.innerHTML = `<span>${t.icon} ${t.name}</span><span class="t-cnt">${cnt}</span>`;
+    btn.onclick = () => selectTroop(k);
+    wrap.appendChild(btn);
+  });
+}
+function updateRaidHUD() {
+  const raid = session.raid; if (!raid) return;
+  const m = Math.floor(raid.timer / 60), s = Math.floor(raid.timer % 60);
+  $('r-timer').textContent = `${m}:${s < 10 ? '0' : ''}${s}`;
+  $('r-pct').textContent = `${raid.pct || 0}%`;
+  $('r-reg').textContent = `+${raid.lootReg}`; $('r-hel').textContent = `+${raid.lootHel}`;
+  [1, 2, 3].forEach(i => { $(`rs${i}`).className = raid.stars >= i ? 'lit' : ''; });
+}
+
+// ---------------------------------------------------------------------------
+// Dialogue box (queue + typewriter + animated portrait)
+// ---------------------------------------------------------------------------
+const dlg = { queue: [], lines: null, idx: 0, full: '', shown: 0, open: false, who: 'aria', blipAt: 0 };
+const dlgCtx = $('dlg-portrait').getContext('2d');
+
+export function enqueueDialogue(id) { if (DIALOGUES[id]) dlg.queue.push(id); }
+function openLine() {
+  const L = dlg.lines[dlg.idx], sp = SPEAKERS[L.who];
+  dlg.who = L.who; dlg.full = L.text; dlg.shown = 0; dlg.blipAt = 0;
+  $('dlg-name').textContent = sp.name; $('dlg-name').style.color = sp.color; $('dlg-role').textContent = sp.role;
+  $('dialogue-box').classList.toggle('krall', L.who === 'krall');
+  $('dlg-next').textContent = dlg.idx >= dlg.lines.length - 1 ? 'Done ✓' : 'Next ▸';
+  SFX.hail();
+}
+function advanceDialogue() {
+  if (!dlg.open) return;
+  if (dlg.shown < dlg.full.length) { dlg.shown = dlg.full.length; return; }
+  dlg.idx++;
+  if (dlg.idx >= dlg.lines.length) closeDialogue(); else openLine();
+}
+function closeDialogue() {
+  dlg.open = false; dlg.lines = null; session.dialogueOpen = false;
+  $('dialogue-box').classList.remove('open', 'krall');
+  saveGame();
+}
+function pumpDialogue() {
+  if (dlg.open || !dlg.queue.length || !session.started || session.mode !== 'city') return;
+  if ($('cutscene-canvas').style.display === 'block') return;
+  dlg.lines = DIALOGUES[dlg.queue.shift()]; dlg.idx = 0; dlg.open = true; session.dialogueOpen = true;
+  $('dialogue-box').classList.add('open');
+  openLine();
+}
+
+// Comm bubble (ARIA tips / Krall taunts): non-blocking, auto-hides
+let commTimer = 0, commWho = 'aria';
+const commCtx = $('comm-portrait').getContext('2d');
+export function showComm(who, text, secs = 8) {
+  const sp = SPEAKERS[who];
+  $('comm-who').textContent = sp.name; $('comm-who').style.color = sp.color; $('comm-text').textContent = text;
+  const el = $('comm-bubble'); el.classList.add('show'); el.classList.toggle('krall', who === 'krall');
+  commWho = who; commTimer = secs; SFX.hail();
+}
+
+/** Per-frame UI animation (typewriter, portraits). */
+export function updateUI(dt, now) {
+  pumpDialogue();
+  const t = now * 0.001;
+  if (dlg.open) {
+    if (dlg.shown < dlg.full.length) {
+      dlg.shown = Math.min(dlg.full.length, dlg.shown + dt * 55);
+      if (dlg.shown - dlg.blipAt > 3) { dlg.blipAt = dlg.shown; SFX.blip(); }
+    }
+    $('dlg-text').textContent = dlg.full.slice(0, Math.floor(dlg.shown));
+    dlgCtx.clearRect(0, 0, 192, 192); drawPortrait(dlgCtx, 192, 192, dlg.who, t);
+  }
+  if (commTimer > 0) {
+    commTimer -= dt;
+    commCtx.clearRect(0, 0, 96, 96); drawPortrait(commCtx, 96, 96, commWho, t);
+    if (commTimer <= 0) $('comm-bubble').classList.remove('show');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+export function initUI() {
+  // generic close buttons
+  document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => closeModal(b.dataset.close); });
+  $('btn-open-shop').onclick = () => openModal('modal-shop');
+  $('btn-open-army').onclick = () => openModal('modal-army');
+  $('btn-open-galaxy').onclick = () => openModal('modal-galaxy');
+  $('btn-logs').onclick = () => openModal('modal-logs');
+  $('btn-collect-all').onclick = collectAll;
+  $('btn-cancel-place').onclick = cancelPlacement;
+  $('btn-end-raid').onclick = finishRaid;
+  $('btn-return-city').onclick = () => { closeModal('modal-result'); closeRaid(); };
+  $('btn-zoom-in').onclick = () => zoomBy(1.15);
+  $('btn-zoom-out').onclick = () => zoomBy(0.87);
+  $('btn-recenter').onclick = recenterCamera;
+  $('btn-mute').onclick = () => {
+    SFX.setMuted(!SFX.muted); state.settings.muted = SFX.muted; SFX.init();
+    $('btn-mute').textContent = SFX.muted ? '🔇' : '🔊'; saveGame();
+  };
+  $('btn-save').onclick = () => saveGame(false);
+  $('btn-reset').onclick = () => openModal('modal-reset');
+  $('btn-claim-m').onclick = () => { if (claimObjective()) updateHUD(); };
+  $('btn-claim-tribute').onclick = () => { claimTribute(); renderGalaxyModal(); };
+  $('dialogue-box').addEventListener('click', e => { if (e.target.id !== 'dlg-skip') advanceDialogue(); });
+  $('dlg-skip').onclick = e => { e.stopPropagation(); dlg.queue = dlg.queue.filter(() => false); closeDialogue(); };
+  $('comm-bubble').onclick = () => { commTimer = 0; $('comm-bubble').classList.remove('show'); };
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { cancelPlacement(); document.querySelectorAll('.modal-bg.open').forEach(m => { if (m.id !== 'modal-result') m.classList.remove('open'); }); }
+    if ((e.key === ' ' || e.key === 'Enter') && dlg.open) { e.preventDefault(); advanceDialogue(); }
+  });
+
+  // bus subscriptions
+  on('toast', toast);
+  on('selection', showActionBar);
+  on('placement', refreshPlacementBanner);
+  on('changed', () => { updateHUD(); showActionBar(); saveGame(); });
+  on('dialogue', enqueueDialogue);
+  on('loreUnlocked', l => { toast(`📜 Data log decrypted: ${l.title}`, 'var(--xeno)'); $('btn-logs').classList.add('new'); });
+  on('raidStarted', raid => {
+    CITY_HUD.forEach(id => { $(id).style.display = 'none'; });
+    $('action-bar').style.display = 'none'; $('place-banner').style.display = 'none';
+    $('raid-hud-top').style.display = 'flex'; $('raid-tray').style.display = 'flex'; $('r-name').textContent = raid.planet.name;
+    renderRaidTray(); updateRaidHUD();
+  });
+  on('raidTray', renderRaidTray);
+  on('raidUpdated', updateRaidHUD);
+  on('raidFinished', (raid, firstConq) => {
+    const p = raid.planet;
+    $('res-title').textContent = raid.stars >= 1 ? '🏆 PLANETARY VICTORY!' : '💥 RAID ENDED';
+    $('res-stars').innerHTML = [1, 2, 3].map(i => `<span class="${raid.stars >= i ? 'lit' : ''}">★</span>`).join('');
+    $('res-sub').textContent = `${p.name} — ${raid.pct || 0}% destroyed`;
+    $('res-det').innerHTML = `Loot: <strong style="color:var(--gold)">+${raid.lootReg} Regolith</strong> &amp; <strong style="color:var(--helium)">+${raid.lootHel} Helium-3</strong><br>
+      ${firstConq ? `<span style="color:var(--green); font-weight:800;">🌟 CONQUERED! +${p.xeno}💠 Xeno-Cores &amp; passive tribute unlocked!</span>` : ''}`;
+    $('modal-result').classList.add('open');
+  });
+  on('raidClosed', () => {
+    CITY_HUD.forEach(id => { $(id).style.display = 'flex'; });
+    $('raid-hud-top').style.display = 'none'; $('raid-tray').style.display = 'none';
+    recenterCamera(); updateHUD();
+  });
+}

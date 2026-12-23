@@ -1,0 +1,232 @@
+/* ============================================================================
+   state.js — game state, event bus, derived stats, versioned auto-save,
+   and Save Export / Import codes.
+   ============================================================================ */
+import { BDEF, TROOPS, SAVE_KEY, SAVE_VERSION, LEGACY_SAVE_KEYS } from './config.js';
+
+// ---------- Tiny event bus (decouples logic modules from the DOM/UI) ----------
+const listeners = {};
+export function on(evt, fn) { (listeners[evt] ||= []).push(fn); }
+export function emit(evt, ...args) { (listeners[evt] || []).forEach(fn => { try { fn(...args); } catch (e) { console.error(`[bus:${evt}]`, e); } }); }
+/** Show a toast message (UI listens on the bus). */
+export function notify(msg, color = 'var(--gem)') { emit('toast', msg, color); }
+
+// ---------- Persistent game state (mutated in place so every module shares it) ----------
+export const state = {};
+
+/** Non-persistent runtime/session values (selection, mode, placement...). */
+export const session = {
+  mode: 'city',            // 'city' | 'raid' | 'defense'
+  selectedId: null,
+  selectedKind: null,      // 'building' | 'obstacle'
+  placingType: null,
+  movingBuildingId: null,
+  hoverTile: null,
+  raid: null,              // active offensive raid / defense wave (combat.js)
+  dialogueOpen: false,
+  started: false           // false until the player passes the title screen
+};
+
+export function createDefaultState() {
+  return {
+    version: SAVE_VERSION,
+    reg: 500, hel: 300, xeno: 0,
+    xp: 0, level: 1, nextId: 100,
+    story: { introSeen: false, objIdx: 0, seen: {}, logs: 0, taunts: 0 },
+    army: { marine: 4, drone: 0, mech: 0, titan: 0 },
+    troopLvl: { marine: 1, drone: 1, mech: 1, titan: 1 },
+    planets: {},
+    tributeReg: 0, tributeHel: 0,
+    settings: { muted: false },
+    // Milestone 1 start: only the crashed Aegis-9 hull (Command HQ Lv.1) stands.
+    buildings: [
+      { id: 1, type: 'hq', gx: 10, gy: 10, level: 1, stored: 0, buildEnd: 0 }
+    ],
+    // Crash wreckage, boulders, craters and buried Alien Relics scattered around the crater.
+    obstacles: [
+      { id: 50, kind: 'wreck',   gx: 7,  gy: 9,  clearEnd: 0 },
+      { id: 51, kind: 'wreck',   gx: 14, gy: 13, clearEnd: 0 },
+      { id: 52, kind: 'wreck',   gx: 8,  gy: 14, clearEnd: 0 },
+      { id: 53, kind: 'wreck',   gx: 14, gy: 8,  clearEnd: 0 },
+      { id: 54, kind: 'wreck',   gx: 6,  gy: 12, clearEnd: 0 },
+      { id: 55, kind: 'wreck',   gx: 12, gy: 15, clearEnd: 0 },
+      { id: 56, kind: 'relic',   gx: 4,  gy: 5,  clearEnd: 0 },
+      { id: 57, kind: 'relic',   gx: 19, gy: 6,  clearEnd: 0 },
+      { id: 58, kind: 'relic',   gx: 5,  gy: 18, clearEnd: 0 },
+      { id: 59, kind: 'relic',   gx: 18, gy: 18, clearEnd: 0 },
+      { id: 60, kind: 'boulder', gx: 3,  gy: 10, clearEnd: 0 },
+      { id: 61, kind: 'boulder', gx: 20, gy: 11, clearEnd: 0 },
+      { id: 62, kind: 'boulder', gx: 11, gy: 3,  clearEnd: 0 },
+      { id: 63, kind: 'boulder', gx: 12, gy: 20, clearEnd: 0 },
+      { id: 64, kind: 'crater',  gx: 17, gy: 3,  clearEnd: 0 },
+      { id: 65, kind: 'crater',  gx: 2,  gy: 20, clearEnd: 0 },
+      { id: 66, kind: 'crater',  gx: 20, gy: 20, clearEnd: 0 },
+      { id: 67, kind: 'crater',  gx: 2,  gy: 2,  clearEnd: 0 }
+    ]
+  };
+}
+
+/** Replace the contents of the shared state object (keeps the same reference). */
+export function replaceState(next) {
+  Object.keys(state).forEach(k => delete state[k]);
+  Object.assign(state, next);
+}
+
+// ---------- Save migrations: key = version being upgraded FROM ----------
+const MIGRATIONS = {
+  // v2 (original single-file prototype) -> v3 (story campaign, Xeno-Cores)
+  2: s => {
+    const base = createDefaultState();
+    return Object.assign(base, s, {
+      version: 3,
+      xeno: Math.floor((s.gems || 0) / 5),
+      story: { introSeen: true, objIdx: 0, seen: {}, logs: 0, taunts: 0 },
+      settings: { muted: false },
+      obstacles: (s.obstacles || []).filter(o => ['boulder', 'crater', 'wreck', 'relic'].includes(o.kind))
+    });
+  }
+};
+
+/** Run a raw parsed save through the migration chain. Returns a valid state or null. */
+export function migrate(raw) {
+  if (!raw || !Array.isArray(raw.buildings)) return null;
+  let s = raw;
+  let v = typeof s.version === 'number' ? s.version : 2;
+  while (v < SAVE_VERSION) {
+    const fn = MIGRATIONS[v];
+    if (!fn) return null;
+    s = fn(s); v = s.version;
+  }
+  // Fill in any fields added by later patches with defaults (shallow-merge nested story/settings).
+  const def = createDefaultState();
+  const out = Object.assign(def, s);
+  out.story = Object.assign(def.story, s.story || {});
+  out.settings = Object.assign(createDefaultState().settings, s.settings || {});
+  out.army = Object.assign({ marine: 0, drone: 0, mech: 0, titan: 0 }, s.army || {});
+  out.troopLvl = Object.assign({ marine: 1, drone: 1, mech: 1, titan: 1 }, s.troopLvl || {});
+  out.buildings = out.buildings.filter(b => BDEF[b.type]);
+  delete out.gems;
+  return out;
+}
+
+// ---------- localStorage auto-save ----------
+export function saveGame(silent = true) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    if (!silent) notify('Colony data saved.', 'var(--green)');
+  } catch (e) { console.warn('Save failed', e); }
+}
+
+/** Load the newest save (current key, then legacy keys). Returns true if a save was found. */
+export function loadGame() {
+  for (const key of [SAVE_KEY, ...LEGACY_SAVE_KEYS]) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const s = migrate(JSON.parse(raw));
+      if (s) { replaceState(s); return true; }
+    } catch (e) { console.warn('Load failed for', key, e); }
+  }
+  replaceState(createDefaultState());
+  return false;
+}
+
+export function resetGame() {
+  [SAVE_KEY, ...LEGACY_SAVE_KEYS].forEach(k => localStorage.removeItem(k));
+  replaceState(createDefaultState());
+}
+
+// ---------- Save Export / Import (copy-paste code) ----------
+function checksum(str) { // FNV-1a 32-bit
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+export function exportSave() {
+  const json = JSON.stringify(state);
+  const b64 = btoa(unescape(encodeURIComponent(json)));
+  return `LCSAVE${SAVE_VERSION}.${checksum(json)}.${b64}`;
+}
+export function importSave(code) {
+  try {
+    const m = /^LCSAVE\d+\.([0-9a-f]{8})\.(.+)$/.exec((code || '').trim());
+    if (!m) return { ok: false, error: 'Not a valid Lunar Clash save code.' };
+    const json = decodeURIComponent(escape(atob(m[2])));
+    if (checksum(json) !== m[1]) return { ok: false, error: 'Save code is corrupted (checksum mismatch).' };
+    const s = migrate(JSON.parse(json));
+    if (!s) return { ok: false, error: 'Save data could not be upgraded.' };
+    replaceState(s); saveGame();
+    return { ok: true };
+  } catch (e) { return { ok: false, error: 'Could not read save code.' }; }
+}
+
+// ---------- Derived stats ----------
+export function countB(s, t) { return s.buildings.filter(b => b.type === t).length; }
+export function getHqLvl(s) { const h = s.buildings.find(b => b.type === 'hq'); return h ? h.level : 1; }
+export function totalArmy(s) { return Object.values(s.army).reduce((a, b) => a + b, 0); }
+export function getArmyUsed(s) { return Object.entries(s.army).reduce((sum, [k, v]) => sum + v * (TROOPS[k] ? TROOPS[k].space : 1), 0); }
+export function getArmyCap(s) {
+  let c = 10;
+  s.buildings.forEach(b => { if (b.type === 'camp' && b.buildEnd === 0) c += BDEF.camp.armyCap * b.level; });
+  return c;
+}
+export function getStorageCaps(s) {
+  const hq = getHqLvl(s);
+  let reg = 2000 + hq * 800, hel = 1500 + hq * 600, xeno = 200 + hq * 150;
+  s.buildings.forEach(b => {
+    if (b.type === 'vault' && b.buildEnd === 0) {
+      reg += BDEF.vault.storeReg * b.level; hel += BDEF.vault.storeHel * b.level; xeno += BDEF.vault.storeXeno * b.level;
+    }
+  });
+  return { reg, hel, xeno };
+}
+export function getPower(s) {
+  let used = 0, cap = 0;
+  s.buildings.forEach(b => {
+    const d = BDEF[b.type];
+    used += (d.pwrUse || 0) * b.level;
+    cap += (d.pwrGen || 0) * b.level;
+  });
+  return { used, cap };
+}
+export function getPopCap(s) {
+  let c = 6;
+  s.buildings.forEach(b => { if (b.type === 'biodome' && b.buildEnd === 0) c += BDEF.biodome.pop * b.level; });
+  return c;
+}
+/** Free/total engineer drones. The HQ always provides one. */
+export function getBuilderStats(s) {
+  let total = 1;
+  s.buildings.forEach(b => { if (b.type === 'engbay' && b.buildEnd === 0) total += BDEF.engbay.builders * b.level; });
+  const now = Date.now();
+  const busyB = s.buildings.filter(b => b.buildEnd > now).length;
+  const busyO = s.obstacles.filter(o => o.clearEnd > now).length;
+  return { free: Math.max(0, total - busyB - busyO), total };
+}
+
+/** Add resources respecting storage caps. Returns the amounts actually added. */
+export function addResources(r) {
+  const caps = getStorageCaps(state);
+  const out = {};
+  ['reg', 'hel', 'xeno'].forEach(k => {
+    if (!r[k]) return;
+    const before = state[k];
+    state[k] = Math.min(caps[k], state[k] + r[k]);
+    out[k] = Math.floor(state[k] - before);
+  });
+  return out;
+}
+
+export function canAfford(c) { return (state.reg >= (c.reg || 0)) && (state.hel >= (c.hel || 0)) && (state.xeno >= (c.xeno || 0)); }
+export function spend(c) { state.reg -= c.reg || 0; state.hel -= c.hel || 0; state.xeno -= c.xeno || 0; }
+
+export function addXP(amt) {
+  state.xp += amt;
+  const need = state.level * 100;
+  if (state.xp >= need) {
+    state.xp -= need; state.level++;
+    state.xeno = Math.min(getStorageCaps(state).xeno, state.xeno + 3);
+    notify(`⭐ Commander Level ${state.level}! (+3 Xeno-Cores)`, 'var(--gold)');
+    emit('sfx', 'fanfare');
+  }
+}
