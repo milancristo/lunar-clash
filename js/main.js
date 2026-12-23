@@ -33,7 +33,7 @@ recenterCamera();
 loadAssets();
 initCloud();
 
-on('cloudLoaded', () => {
+const onStateReplaced = () => {
   offlineApplied = true;
   resetEntities();
   SFX.setMuted(state.settings.muted);
@@ -45,7 +45,9 @@ on('cloudLoaded', () => {
     $('btn-begin').textContent = saved ? '▶ Continue' : '▶ Begin Mission';
     $('btn-newgame').style.display = saved ? 'inline-flex' : 'none';
   }
-});
+};
+on('cloudLoaded', onStateReplaced);
+on('saveImported', onStateReplaced);
 
 bindInput(canvas, {
   onTap: (sx, sy) => {

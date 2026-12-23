@@ -6,7 +6,7 @@
         blocking ground aliens, auto-firing turrets, Aegis Plasma Shields,
         Xeno-Capacitor Overclock, and Commander Vance active base defense).
    ============================================================================ */
-import { GRID, BDEF, TROOPS, ALIEN_UNITS } from './config.js';
+import { GRID, BDEF, TROOPS, ALIEN_UNITS, WARP_BIOMES } from './config.js';
 import { state, session, emit, notify, addXP, addResources, hasHeroPad, getHeroStats, getAlienTechLvl, getXenoYieldMult } from './state.js';
 import { burst, floater, addProjectile, addRing } from './renderer.js';
 import { gridToIso } from './isoMath.js';
@@ -37,15 +37,126 @@ function damageUnit(u, dmg, onHeroDown = null) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Procedural Endless "Uncharted Sector" Warp Raid Generator (Act 3 Endgame)
+// ---------------------------------------------------------------------------
+const SECTOR_PREFIXES = ['K', 'V', 'X', 'N', 'Z', 'O', 'T', 'Q'];
+
+export function generateUnchartedSector(rawTier = 1) {
+  const tier = Math.max(1, Math.floor(rawTier || 1));
+  const biome = WARP_BIOMES[Math.floor(Math.random() * WARP_BIOMES.length)];
+  const code = `${SECTOR_PREFIXES[Math.floor(Math.random() * SECTOR_PREFIXES.length)]}-${100 + Math.floor(Math.random() * 899)}`;
+  const warpScale = 1 + (tier - 1) * 0.20;
+  const bLvl = Math.min(5, 2 + Math.floor((tier + 1) / 2));
+
+  // Track occupied tiles inside the combat zone [5..18] so structures never overlap
+  const occ = new Set();
+  const key = (x, y) => `${x},${y}`;
+  const fits = (gx, gy, s) => {
+    if (gx < 5 || gy < 5 || gx + s > GRID - 5 || gy + s > GRID - 5) return false;
+    for (let x = gx; x < gx + s; x++) for (let y = gy; y < gy + s; y++) if (occ.has(key(x, y))) return false;
+    return true;
+  };
+  const mark = (gx, gy, s) => {
+    for (let x = gx; x < gx + s; x++) for (let y = gy; y < gy + s; y++) occ.add(key(x, y));
+  };
+
+  const layout = [];
+  const tryPlace = (t, gx, gy, l, flagship = false) => {
+    const s = BDEF[t].size;
+    if (!fits(gx, gy, s)) return false;
+    mark(gx, gy, s);
+    layout.push({ t, gx, gy, l, flagship });
+    return true;
+  };
+
+  // Core Command HQ (slightly offset around center for variety)
+  const hqX = 9 + Math.floor(Math.random() * 3);
+  const hqY = 9 + Math.floor(Math.random() * 3);
+  tryPlace('hq', hqX, hqY, Math.min(5, bLvl + 1), tier >= 3);
+
+  // Place scaling turrets around the HQ
+  const turretCount = Math.min(11, 4 + tier);
+  const resCount = Math.min(6, 3 + Math.floor(tier / 2));
+  const pickRandomSpot = (s, minR, maxR) => {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = minR + Math.random() * (maxR - minR);
+      const gx = Math.round(hqX + 1.5 + Math.cos(ang) * dist - s / 2);
+      const gy = Math.round(hqY + 1.5 + Math.sin(ang) * dist - s / 2);
+      if (fits(gx, gy, s)) return { gx, gy };
+    }
+    return null;
+  };
+
+  for (let i = 0; i < turretCount; i++) {
+    const roll = Math.random();
+    const type = (tier >= 2 && roll > 0.72) ? 'railgun' : roll > 0.42 ? 'mortar' : 'laser';
+    const spot = pickRandomSpot(2, 2.8, 6.2);
+    if (spot) tryPlace(type, spot.gx, spot.gy, bLvl, tier >= 4 && i === 0);
+  }
+
+  const resPool = ['extractor', 'refinery', 'vault', 'biodome', 'solar'];
+  for (let i = 0; i < resCount; i++) {
+    const type = resPool[i % resPool.length];
+    const spot = pickRandomSpot(2, 3.2, 6.6);
+    if (spot) tryPlace(type, spot.gx, spot.gy, bLvl);
+  }
+
+  // Protective randomized Titanium Wall arcs around HQ perimeter
+  const wallCount = Math.min(20, 8 + tier * 2);
+  let placedWalls = 0;
+  for (let side = 0; side < 4 && placedWalls < wallCount; side++) {
+    const ring = 4;
+    for (let k = -2; k <= 3 && placedWalls < wallCount; k++) {
+      if (Math.random() < 0.25) continue;
+      const wx = side === 0 ? hqX + k : side === 1 ? hqX + k : side === 2 ? hqX - 1 : hqX + ring;
+      const wy = side === 0 ? hqY - 1 : side === 1 ? hqY + ring : side === 2 ? hqY + k : hqY + k;
+      if (tryPlace('wall', wx, wy, bLvl)) placedWalls++;
+    }
+  }
+
+  return {
+    id: `warp_${tier}_${Date.now()}`,
+    act: 3,
+    isWarp: true,
+    warpTier: tier,
+    warpScale,
+    name: `Sector ${code} • Warp T${tier}`,
+    tier: `Uncharted Sector • ${biome.label}`,
+    biome: biome.biome,
+    orb: biome.orb,
+    ground1: biome.ground1,
+    ground2: biome.ground2,
+    rim: biome.rim,
+    haze: biome.haze,
+    dustCol: biome.dustCol,
+    hazard: `${biome.label} (Tier ${tier} ×${warpScale.toFixed(2)})`,
+    lootReg: 1600 + tier * 620,
+    lootHel: 1300 + tier * 500,
+    xeno: 14 + tier * 6,
+    layout
+  };
+}
+
+export function startWarpRaid(tier) {
+  const sector = generateUnchartedSector(tier);
+  startPlanetRaid(sector);
+  return sector;
+}
+
 // ===========================================================================
 // 1. OFFENSIVE PLANETARY & LUNAR OUTPOST RAIDS
 // ===========================================================================
 export function startPlanetRaid(planet) {
+  const scale = planet.warpScale || 1;
   const bList = planet.layout.map((item, idx) => {
     const d = BDEF[item.t];
-    const maxHp = Math.round(d.hp * (1 + (item.l - 1) * 0.45));
+    const flagMult = item.flagship ? 1.25 : 1;
+    const maxHp = Math.round(d.hp * (1 + (item.l - 1) * 0.45) * scale * flagMult);
     return {
       id: idx + 1, type: item.t, gx: item.gx, gy: item.gy, level: item.l,
+      flagship: !!item.flagship,
       hp: maxHp, maxHp, cd: 0, buildEnd: 0,
       lootReg: Math.round(planet.lootReg / planet.layout.length),
       lootHel: Math.round(planet.lootHel / planet.layout.length)
@@ -61,7 +172,7 @@ export function startPlanetRaid(planet) {
     heroReady, hero: null, overdriveCd: 0,
     selectedTroop: firstTroop
   };
-  emit('sfx', 'fanfare');
+  emit('sfx', planet.isWarp ? 'warp' : 'fanfare');
   emit('raidStarted', session.raid);
   updateRaidStats();
 }
@@ -170,24 +281,44 @@ export function updateRaidStats() {
 export function finishRaid() {
   const raid = session.raid;
   if (!raid || raid.ended) return;
+  updateRaidStats();
   raid.ended = true;
   addResources({ reg: raid.lootReg, hel: raid.lootHel });
   const p = raid.planet;
-  const prev = state.planets[p.id] ? state.planets[p.id].stars : 0;
-  let firstConq = false, xenoAward = 0;
-  if (raid.stars > prev) {
-    if (prev === 0 && raid.stars >= 1) {
-      firstConq = true;
-      xenoAward = Math.round((p.xeno || 0) * getXenoYieldMult(state));
+  let firstConq = false, xenoAward = 0, warpNewBest = false;
+
+  if (p.isWarp) {
+    if (raid.stars >= 1) {
+      if (!state.warp) state.warp = { tier: 1, highest: 0, clears: 0 };
+      const starMult = raid.stars === 3 ? 1.25 : raid.stars === 2 ? 1.0 : 0.75;
+      xenoAward = Math.round((p.xeno || 15) * starMult * getXenoYieldMult(state));
       addResources({ xeno: xenoAward });
-      addXP(60);
-      emit('planetConquered', p);
+      state.warp.clears = (state.warp.clears || 0) + 1;
+      if (p.warpTier > (state.warp.highest || 0)) {
+        state.warp.highest = p.warpTier;
+        warpNewBest = true;
+      }
+      state.warp.tier = Math.max(state.warp.tier || 1, p.warpTier + 1);
+      addXP(75 + p.warpTier * 20);
+      emit('warpCleared', p.warpTier, xenoAward);
     }
-    state.planets[p.id] = { stars: raid.stars };
+  } else {
+    const prev = state.planets[p.id] ? state.planets[p.id].stars : 0;
+    if (raid.stars > prev) {
+      if (prev === 0 && raid.stars >= 1) {
+        firstConq = true;
+        xenoAward = Math.round((p.xeno || 0) * getXenoYieldMult(state));
+        addResources({ xeno: xenoAward });
+        addXP(p.boss ? 180 : 60);
+        emit('planetConquered', p);
+      }
+      state.planets[p.id] = { stars: raid.stars };
+    }
   }
   addThreat(raid.stars >= 1 ? 14 : 6);
   if (raid.stars >= 1) emit('sfx', 'fanfare');
   raid.xenoAward = xenoAward;
+  raid.warpNewBest = warpNewBest;
   emit('raidFinished', raid, firstConq);
   emit('changed');
 }
@@ -280,12 +411,12 @@ export function updateRaid(dt) {
     }
     if (!target || b.cd > 0) return;
     b.cd = d.rate;
-    const dmg = Math.round(d.dmg * (1 + (b.level - 1) * 0.35));
+    const dmg = Math.round(d.dmg * (1 + (b.level - 1) * 0.35) * (b.flagship ? 1.25 : 1) * (raid.planet.warpScale || 1));
     const sp = gridToIso(b.gx + s, b.gy + s), ep = gridToIso(target.gx, target.gy);
     emit('sfx', b.type === 'mortar' ? 'mortar' : b.type === 'railgun' ? 'railgun' : 'laser');
     addProjectile({
       sx: sp.x, sy: sp.y - 22, ex: ep.x, ey: ep.y - 8, t: 0, dur: b.type === 'mortar' ? 0.38 : 0.13,
-      col: b.type === 'mortar' ? '#fb923c' : b.type === 'railgun' ? '#38bdf8' : '#f43f5e', r: b.type === 'mortar' ? 6 : 3.5,
+      col: b.flagship ? '#e879f9' : b.type === 'mortar' ? '#fb923c' : b.type === 'railgun' ? '#38bdf8' : '#f43f5e', r: b.flagship ? 5.2 : b.type === 'mortar' ? 6 : 3.5,
       onHit: () => {
         const onHeroDown = () => { floater(target.gx, target.gy, 'VANCE EVACUATED', '#facc15'); emit('raidTray'); };
         if (b.type === 'mortar') {

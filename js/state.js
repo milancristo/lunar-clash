@@ -41,7 +41,8 @@ export function createDefaultState() {
     army: { marine: 4, drone: 0, mech: 0, titan: 0, phase: 0 },
     troopLvl: { marine: 1, drone: 1, mech: 1, titan: 1, phase: 1 },
     planets: {},
-    tributeReg: 0, tributeHel: 0,
+    warp: { tier: 1, highest: 0, clears: 0 },
+    tributeReg: 0, tributeHel: 0, tributeXeno: 0,
     settings: { muted: false, lighting: 'day' },
     // Milestone 1 start: only the crashed Aegis-9 hull (Command HQ Lv.1) stands.
     buildings: [
@@ -90,6 +91,8 @@ const MIGRATIONS = {
       hero: { suitLvl: 1 },
       defense: { threat: 0, wave: 0, wins: 0, shieldUntil: 0 },
       alienTech: { shields: 0, phaseTroopers: 0, capacitor: 0, siphon: 0 },
+      warp: { tier: 1, highest: 0, clears: 0 },
+      tributeXeno: 0,
       settings: { muted: false, lighting: 'day' },
       obstacles: (s.obstacles || []).filter(o => ['boulder', 'crater', 'wreck', 'relic'].includes(o.kind))
     });
@@ -115,6 +118,11 @@ export function migrate(raw) {
   out.hero.suitLvl = Math.max(1, Math.min(5, out.hero.suitLvl || 1));
   out.defense = Object.assign(def.defense, s.defense || {});
   out.alienTech = Object.assign(def.alienTech, s.alienTech || {});
+  out.warp = Object.assign(def.warp, s.warp || {});
+  out.warp.tier = Math.max(1, Number(out.warp.tier) || 1);
+  out.warp.highest = Math.max(0, Number(out.warp.highest) || 0);
+  out.warp.clears = Math.max(0, Number(out.warp.clears) || 0);
+  out.tributeXeno = Number(s.tributeXeno) || 0;
   out.settings = Object.assign(createDefaultState().settings, s.settings || {});
   if (out.settings.lighting !== 'day' && out.settings.lighting !== 'eclipse') out.settings.lighting = 'day';
   out.army = Object.assign({ marine: 0, drone: 0, mech: 0, titan: 0, phase: 0 }, s.army || {});
@@ -152,33 +160,54 @@ export function resetGame() {
   replaceState(createDefaultState());
 }
 
-// ---------- Save Export / Import (copy-paste code) ----------
+// ---------- Save Export / Import (raw JSON or checksummed LCSAVE code) ----------
 function checksum(str) { // FNV-1a 32-bit
   let h = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(16).padStart(8, '0');
 }
 export function exportSave() {
+  state.savedAt = Date.now();
   const json = JSON.stringify(state);
   const b64 = btoa(unescape(encodeURIComponent(json)));
   return `LCSAVE${SAVE_VERSION}.${checksum(json)}.${b64}`;
 }
+export function exportSaveJson() {
+  state.savedAt = Date.now();
+  return JSON.stringify(state, null, 2);
+}
 export function importSave(code) {
   try {
-    const m = /^LCSAVE\d+\.([0-9a-f]{8})\.(.+)$/.exec((code || '').trim());
-    if (!m) return { ok: false, error: 'Not a valid Lunar Clash save code.' };
-    const json = decodeURIComponent(escape(atob(m[2])));
-    if (checksum(json) !== m[1]) return { ok: false, error: 'Save code is corrupted (checksum mismatch).' };
-    const s = migrate(JSON.parse(json));
-    if (!s) return { ok: false, error: 'Save data could not be upgraded.' };
-    replaceState(s); saveGame();
+    const trimmed = (code || '').trim();
+    if (!trimmed) return { ok: false, error: 'Paste a JSON save or LCSAVE code first.' };
+    let parsed = null;
+    if (trimmed.startsWith('{')) {
+      parsed = JSON.parse(trimmed);
+    } else {
+      const m = /^LCSAVE\d+\.([0-9a-f]{8})\.(.+)$/.exec(trimmed);
+      if (!m) return { ok: false, error: 'Not a valid Lunar Clash JSON or LCSAVE code.' };
+      const json = decodeURIComponent(escape(atob(m[2])));
+      if (checksum(json) !== m[1]) return { ok: false, error: 'Save code is corrupted (checksum mismatch).' };
+      parsed = JSON.parse(json);
+    }
+    const s = migrate(parsed);
+    if (!s) return { ok: false, error: 'Save data is missing buildings or could not be migrated.' };
+    replaceState(s);
+    saveGame(true);
+    emit('saveImported');
+    emit('changed');
     return { ok: true };
-  } catch (e) { return { ok: false, error: 'Could not read save code.' }; }
+  } catch (e) { return { ok: false, error: 'Invalid JSON or corrupted save code.' }; }
 }
 
 // ---------- Derived stats ----------
 export function countB(s, t) { return s.buildings.filter(b => b.type === t).length; }
 export function getHqLvl(s) { const h = s.buildings.find(b => b.type === 'hq'); return h ? h.level : 1; }
+export function getStarportLvl(s) {
+  const sp = s.buildings.find(b => b.type === 'starport' && b.buildEnd === 0);
+  return sp ? sp.level : 0;
+}
+export function hasJumpgate(s) { return s.buildings.some(b => b.type === 'jumpgate' && b.buildEnd === 0); }
 export function hasHeroPad(s) { return s.buildings.some(b => b.type === 'heropad' && b.buildEnd === 0); }
 export function getHeroStats(s) {
   const lvl = Math.max(1, Math.min(5, (s.hero && s.hero.suitLvl) || 1));
@@ -298,11 +327,17 @@ export function applyOfflineProgress(planets = []) {
     }
   });
 
-  // Passive Galactic Tribute while offline
+  // Passive Galactic Tribute (Alloy, Helium-3, and Xeno-Cores) while offline
+  let tribXenoAdded = 0;
   planets.forEach(p => {
     if (state.planets[p.id] && state.planets[p.id].stars >= 1) {
-      state.tributeReg = Math.min(5000, (state.tributeReg || 0) + (p.tribReg / 60) * elapsedSec);
-      state.tributeHel = Math.min(5000, (state.tributeHel || 0) + (p.tribHel / 60) * elapsedSec);
+      state.tributeReg = Math.min(8000, (state.tributeReg || 0) + ((p.tribReg || 0) / 60) * elapsedSec);
+      state.tributeHel = Math.min(8000, (state.tributeHel || 0) + ((p.tribHel || 0) / 60) * elapsedSec);
+      if (p.tribXeno) {
+        const prevTx = state.tributeXeno || 0;
+        state.tributeXeno = Math.min(500, prevTx + (p.tribXeno / 60) * elapsedSec);
+        tribXenoAdded += Math.floor(state.tributeXeno) - Math.floor(prevTx);
+      }
     }
   });
 
@@ -311,8 +346,9 @@ export function applyOfflineProgress(planets = []) {
   if (completedBuilds > 0) parts.push(`${completedBuilds} build${completedBuilds > 1 ? 's' : ''} finished`);
   if (regAdded > 0) parts.push(`+${regAdded}⛏`);
   if (helAdded > 0) parts.push(`+${helAdded}⚗`);
+  if (tribXenoAdded > 0) parts.push(`+${tribXenoAdded}💠 tribute`);
   if (parts.length > 0) {
     notify(`👋 Welcome Back, Commander! (${formatDuration(elapsedSec)} away) • ${parts.join(' ')}`, 'var(--green)');
   }
-  return { elapsedSec, completedBuilds, regAdded, helAdded };
+  return { elapsedSec, completedBuilds, regAdded, helAdded, tribXenoAdded };
 }

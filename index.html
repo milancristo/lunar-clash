@@ -169,14 +169,17 @@
   </div>
 </div></div>
 
-<!-- GALAXY MAP -->
+<!-- GALACTIC ATLAS (3 Acts + Endless Warp Raids) -->
 <div class="modal-bg" id="modal-galaxy"><div class="modal">
-  <div class="modal-head"><span class="modal-title">🌌 Galactic Star Map — Explore &amp; Conquer</span><button class="btn btn-sm" data-close="modal-galaxy">✕ Close</button></div>
+  <div class="modal-head"><span class="modal-title">🌌 Galactic Atlas — Three-Act Universe Map</span><button class="btn btn-sm" data-close="modal-galaxy">✕ Close</button></div>
   <div class="modal-body">
-    <div id="tribute-banner" style="display:none; justify-content:space-between; align-items:center; background:rgba(16,185,129,0.18); border:1px solid var(--green); padding:10px 14px; border-radius:12px;">
+    <div id="tribute-banner" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:rgba(16,185,129,0.18); border:1px solid var(--green); padding:10px 14px; border-radius:12px;">
       <span style="font-size:13px; font-weight:700; color:#fff;" id="tribute-text">Galactic Tribute Ready!</span>
       <button class="btn btn-sm btn-green" id="btn-claim-tribute">Claim Tribute</button>
     </div>
+    <div class="tabs" id="galaxy-tabs"></div>
+    <div id="galaxy-act-banner"></div>
+    <div id="warp-sector-card" style="display:none;"></div>
     <div class="grid-cards" id="galaxy-cards"></div>
   </div>
 </div></div>
@@ -188,7 +191,7 @@
 </div></div>
 
 <!-- RAID RESULT -->
-<div class="modal-bg" id="modal-result"><div class="modal" style="max-width:440px;">
+<div class="modal-bg" id="modal-result"><div class="modal" style="max-width:460px;">
   <div class="modal-head"><span class="modal-title" id="res-title">Raid Report</span></div>
   <div class="modal-body" style="text-align:center; align-items:center;">
     <div class="stars" id="res-stars" style="font-size:38px;">★★★</div>
@@ -198,10 +201,10 @@
   </div>
 </div></div>
 
-<!-- ACCOUNT / CLOUD SYNC MODAL -->
-<div class="modal-bg modal-top" id="modal-account"><div class="modal" style="max-width:480px;">
+<!-- ACCOUNT, CLOUD SYNC & SAVE BACKUP MODAL -->
+<div class="modal-bg modal-top" id="modal-account"><div class="modal" style="max-width:520px;">
   <div class="modal-head">
-    <span class="modal-title">☁️ Account &amp; Cloud Sync</span>
+    <span class="modal-title">☁️ Account, Cloud Sync &amp; Save Backup</span>
     <button class="btn btn-sm" data-close="modal-account">✕ Close</button>
   </div>
   <div class="modal-body" id="account-body"></div>

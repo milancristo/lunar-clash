@@ -65,8 +65,13 @@ export const BDEF = {
   railgun:   { dept: 'military', name: 'Railgun Tower', icon: '⚡', size: 2, hp: 420, costReg: 400, costHel: 200, time: 11, pwrUse: 5, pwrGen: 0, range: 8.5, dmg: 95, rate: 1.9, max: 3, reqHq: 3, desc: 'High-velocity sniper tower with massive single-target damage.' },
   wall:      { dept: 'military', name: 'Titanium Wall', icon: '🧱', size: 1, hp: 460, costReg: 35, costHel: 0, time: 0, pwrUse: 0, pwrGen: 0, max: 60, reqHq: 1, desc: '1x1 barrier that auto-connects to adjacent walls.' },
 
-  lab:       { dept: 'science', name: 'Research Lab', icon: '🔬', size: 2, hp: 360, costReg: 240, costHel: 140, time: 8, pwrUse: 3, pwrGen: 0, max: 1, reqHq: 1, desc: 'Spend Helium-3 to permanently upgrade troop HP & damage.' },
-  starport:  { dept: 'science', name: 'Starport Launchpad', icon: '🚀', size: 3, hp: 500, costReg: 260, costHel: 140, time: 9, pwrUse: 4, pwrGen: 0, max: 1, reqHq: 1, desc: 'Unlocks Galaxy Map raids and collects passive Galactic Tribute.' }
+  lab:       { dept: 'science', name: 'Research Lab', icon: '🔬', size: 2, hp: 360, costReg: 240, costHel: 140, time: 8, pwrUse: 3, pwrGen: 0, max: 1, reqHq: 1, desc: 'Spend Helium-3 & Xeno-Cores to research Human and reverse-engineered Alien Tech.' },
+  starport:  { dept: 'science', name: 'Starport Launchpad', icon: '🚀', size: 3, hp: 500, costReg: 260, costHel: 140, time: 9, pwrUse: 4, pwrGen: 0, max: 1, reqHq: 1, desc: 'Unlocks Solar System raids (Act 2 at HQ Lv.3) and collects passive Galactic Tribute.' },
+  jumpgate:  {
+    dept: 'science', name: 'Quantum Jumpgate', icon: '🌀', size: 3, hp: 820, costReg: 850, costHel: 650, costXeno: 20, time: 14, pwrUse: 6, pwrGen: 0, max: 1, reqHq: 4,
+    lvNames: ['Quantum Jumpgate', 'Phase-Linked Jumpgate', 'Hyper-Conduit Jumpgate', 'Interstellar Warp Ring', 'Omega Singularity Gate'],
+    desc: 'Stabilizes deep-space wormholes to unlock Act 3 interstellar sectors & endless Uncharted Sector Warp Raids.'
+  }
 };
 
 /** Display name of a building at its current level (tier-aware). */
@@ -160,13 +165,33 @@ export const ALIEN_TECH = {
   }
 };
 
-// ---------- Planets & Lunar Outposts (raid targets). Reworked into 3-Act Galactic Atlas in Milestone 4. ----------
+// ---------- Three-Act Galactic Atlas Metadata ----------
+export const GALAXY_ACTS = [
+  { id: 1, key: 'act1', name: '🌙 Act 1: The Moon',       badge: 'HQ Lv.1–2',             desc: 'Clear the 3 Xylar Dark Side Lunar Outposts to liberate Earth\'s Moon.' },
+  { id: 2, key: 'act2', name: '🪐 Act 2: Solar System',   badge: 'HQ Lv.3 + Starport',    desc: 'Conquer Mars, Europa, Titan & Ceres to establish permanent tribute colonies.' },
+  { id: 3, key: 'act3', name: '🌀 Act 3: Deep Space',     badge: 'HQ Lv.4–5 + Jumpgate',  desc: 'Warp across interstellar sectors, defeat the Xylar Citadel, and master endless Warp Raids.' }
+];
+
+// ---------- Randomized Biome Palettes for Endless "Uncharted Sector" Warp Raids ----------
+export const WARP_BIOMES = [
+  { id: 'warp_crimson',  label: 'Crimson Caldera',     biome: 'mars',     orb: 'radial-gradient(circle at 30% 30%, #fb7185, #881337)', ground1: '#5c1d24', ground2: '#421218', rim: '#9f2b38', haze: 'rgba(244,63,94,0.11)',   dustCol: 'rgba(253,164,175,0.42)' },
+  { id: 'warp_cryo',     label: 'Cryo-Shard Expanse',  biome: 'europa',   orb: 'radial-gradient(circle at 30% 30%, #67e8f9, #155e75)', ground1: '#123d54', ground2: '#0c293a', rim: '#38bdf8', haze: 'rgba(56,189,248,0.10)',  dustCol: 'rgba(186,230,253,0.46)' },
+  { id: 'warp_emerald',  label: 'Bio-Spore Frontier',  biome: 'kepler',   orb: 'radial-gradient(circle at 30% 30%, #34d399, #064e3b)', ground1: '#124635', ground2: '#0b2f23', rim: '#2dd4bf', haze: 'rgba(16,185,129,0.10)',  dustCol: 'rgba(110,231,183,0.44)' },
+  { id: 'warp_amethyst', label: 'Amethyst Rift',       biome: 'obsidian', orb: 'radial-gradient(circle at 30% 30%, #d8b4fe, #4c1d95)', ground1: '#2e164a', ground2: '#1e0e33', rim: '#a855f7', haze: 'rgba(168,85,247,0.12)',  dustCol: 'rgba(216,180,254,0.44)' },
+  { id: 'warp_amber',    label: 'Sulfur Dread-Basin',  biome: 'titan',    orb: 'radial-gradient(circle at 30% 30%, #fde047, #92400e)', ground1: '#523b14', ground2: '#3b290d', rim: '#eab308', haze: 'rgba(245,158,11,0.12)',  dustCol: 'rgba(253,224,71,0.42)' },
+  { id: 'warp_ring',     label: 'Derelict Megastruct', biome: 'valkyrie', orb: 'radial-gradient(circle at 30% 30%, #93c5fd, #1e293b)', ground1: '#1e2c40', ground2: '#131d2b', rim: '#60a5fa', haze: 'rgba(96,165,250,0.09)',  dustCol: 'rgba(191,219,254,0.42)' }
+];
+
+// ---------- Three-Act Galactic Atlas Targets ----------
 export const PLANETS = [
+  // ===================== ACT 1 — THE MOON (HQ Lv 1–2) =====================
   {
-    id: 'lunar_relay', name: 'Dark Side Relay Alpha', tier: 'Act 1 • Lunar Outpost 1', reqHq: 1, lunar: true,
+    id: 'lunar_relay', act: 1, name: 'Dark Side Relay Alpha', tier: 'Act 1 • Lunar Outpost 1', biome: 'lunar',
+    reqHq: 1, reqStarport: 0, reqJumpgate: false, lunar: true,
     orb: 'radial-gradient(circle at 30% 30%, #94a3b8, #1e293b)',
     ground1: '#232838', ground2: '#1a1f2d', rim: '#3f4966',
-    lootReg: 420, lootHel: 320, xeno: 6, tribReg: 110, tribHel: 90,
+    hazard: 'Cratered Far-Side Regolith',
+    lootReg: 420, lootHel: 320, xeno: 6, tribReg: 110, tribHel: 90, tribXeno: 0,
     layout: [
       { t: 'hq', gx: 10, gy: 10, l: 1 }, { t: 'extractor', gx: 7, gy: 10, l: 1 }, { t: 'solar', gx: 14, gy: 10, l: 1 },
       { t: 'laser', gx: 10, gy: 7, l: 1 },
@@ -174,10 +199,12 @@ export const PLANETS = [
     ]
   },
   {
-    id: 'lunar_pit', name: 'Tycho Xylar Foundry', tier: 'Act 1 • Lunar Outpost 2', reqHq: 2, lunar: true,
+    id: 'lunar_pit', act: 1, name: 'Tycho Xylar Foundry', tier: 'Act 1 • Lunar Outpost 2', biome: 'lunar',
+    reqHq: 2, reqStarport: 0, reqJumpgate: false, lunar: true,
     orb: 'radial-gradient(circle at 30% 30%, #64748b, #0f172a)',
     ground1: '#202236', ground2: '#161828', rim: '#4c3f6b',
-    lootReg: 680, lootHel: 520, xeno: 9, tribReg: 180, tribHel: 150,
+    hazard: 'Deep Shadow Crater Rim',
+    lootReg: 680, lootHel: 520, xeno: 9, tribReg: 180, tribHel: 150, tribXeno: 1,
     layout: [
       { t: 'hq', gx: 10, gy: 10, l: 2 }, { t: 'extractor', gx: 7, gy: 9, l: 2 }, { t: 'refinery', gx: 14, gy: 9, l: 2 },
       { t: 'laser', gx: 9, gy: 7, l: 2 }, { t: 'laser', gx: 12, gy: 14, l: 2 },
@@ -186,10 +213,12 @@ export const PLANETS = [
     ]
   },
   {
-    id: 'lunar_spire', name: "Krall's Listening Spire", tier: 'Act 1 • Lunar Outpost 3', reqHq: 2, lunar: true,
+    id: 'lunar_spire', act: 1, name: "Krall's Listening Spire", tier: 'Act 1 • Lunar Outpost 3', biome: 'lunar',
+    reqHq: 2, reqStarport: 0, reqJumpgate: false, lunar: true,
     orb: 'radial-gradient(circle at 30% 30%, #c084fc, #1e1b4b)',
     ground1: '#231b38', ground2: '#181129', rim: '#5b3c8a',
-    lootReg: 960, lootHel: 760, xeno: 14, tribReg: 260, tribHel: 220,
+    hazard: 'EMP Comms Array Field',
+    lootReg: 960, lootHel: 760, xeno: 14, tribReg: 260, tribHel: 220, tribXeno: 2,
     layout: [
       { t: 'hq', gx: 10, gy: 10, l: 3 }, { t: 'vault', gx: 7, gy: 10, l: 2 }, { t: 'refinery', gx: 14, gy: 10, l: 2 },
       { t: 'laser', gx: 8, gy: 7, l: 2 }, { t: 'laser', gx: 13, gy: 7, l: 2 }, { t: 'mortar', gx: 10, gy: 14, l: 1 },
@@ -197,74 +226,149 @@ export const PLANETS = [
       { t: 'wall', gx: 9, gy: 13, l: 2 }, { t: 'wall', gx: 10, gy: 13, l: 2 }, { t: 'wall', gx: 11, gy: 13, l: 2 }, { t: 'wall', gx: 12, gy: 13, l: 2 }, { t: 'wall', gx: 13, gy: 13, l: 2 }
     ]
   },
+
+  // ===================== ACT 2 — SOLAR SYSTEM (HQ Lv 3, Starport Lv 1+) =====================
   {
-    id: 'mars', name: 'Mars Outpost', tier: 'Act 2 • Tier 1', reqHq: 2,
+    id: 'mars', act: 2, name: 'Mars: Red Dust Foundry', tier: 'Act 2 • Solar System 1', biome: 'mars',
+    reqHq: 3, reqStarport: 1, reqJumpgate: false,
     orb: 'radial-gradient(circle at 30% 30%, #fb923c, #9a3412)',
-    ground1: '#5c2818', ground2: '#471e12', rim: '#7c3620',
-    lootReg: 550, lootHel: 420, xeno: 5, tribReg: 180, tribHel: 140,
+    ground1: '#632b18', ground2: '#4a1e10', rim: '#9a4326',
+    haze: 'rgba(234,88,12,0.13)', dustCol: 'rgba(251,146,60,0.45)',
+    hazard: 'Rust-Red Dust Storm Tint',
+    lootReg: 1150, lootHel: 880, xeno: 14, tribReg: 320, tribHel: 240, tribXeno: 2,
     layout: [
-      { t: 'hq', gx: 10, gy: 10, l: 1 }, { t: 'extractor', gx: 7, gy: 10, l: 1 }, { t: 'refinery', gx: 14, gy: 10, l: 1 },
-      { t: 'laser', gx: 10, gy: 7, l: 1 }, { t: 'laser', gx: 10, gy: 14, l: 1 },
-      { t: 'wall', gx: 9, gy: 9, l: 1 }, { t: 'wall', gx: 10, gy: 9, l: 1 }, { t: 'wall', gx: 11, gy: 9, l: 1 }, { t: 'wall', gx: 12, gy: 9, l: 1 }, { t: 'wall', gx: 13, gy: 9, l: 1 },
-      { t: 'wall', gx: 9, gy: 13, l: 1 }, { t: 'wall', gx: 10, gy: 13, l: 1 }, { t: 'wall', gx: 11, gy: 13, l: 1 }, { t: 'wall', gx: 12, gy: 13, l: 1 }, { t: 'wall', gx: 13, gy: 13, l: 1 }
+      { t: 'hq', gx: 10, gy: 10, l: 3 }, { t: 'extractor', gx: 7, gy: 10, l: 3 }, { t: 'refinery', gx: 14, gy: 10, l: 3 },
+      { t: 'solar', gx: 10, gy: 6, l: 2 },
+      { t: 'laser', gx: 8, gy: 7, l: 3 }, { t: 'laser', gx: 13, gy: 14, l: 3 }, { t: 'mortar', gx: 13, gy: 7, l: 2 },
+      { t: 'wall', gx: 9, gy: 9, l: 2 }, { t: 'wall', gx: 10, gy: 9, l: 2 }, { t: 'wall', gx: 11, gy: 9, l: 2 }, { t: 'wall', gx: 12, gy: 9, l: 2 }, { t: 'wall', gx: 13, gy: 9, l: 2 },
+      { t: 'wall', gx: 9, gy: 13, l: 2 }, { t: 'wall', gx: 10, gy: 13, l: 2 }, { t: 'wall', gx: 11, gy: 13, l: 2 }, { t: 'wall', gx: 12, gy: 13, l: 2 }, { t: 'wall', gx: 13, gy: 13, l: 2 }
     ]
   },
   {
-    id: 'europa', name: 'Europa Ice Bastion', tier: 'Tier 2 • Medium', reqHq: 1,
+    id: 'europa', act: 2, name: 'Europa: Cryo-Sentinel Bastion', tier: 'Act 2 • Solar System 2', biome: 'europa',
+    reqHq: 3, reqStarport: 1, reqJumpgate: false,
     orb: 'radial-gradient(circle at 30% 30%, #7dd3fc, #0369a1)',
-    ground1: '#153a52', ground2: '#0f2b3d', rim: '#256085',
-    lootReg: 950, lootHel: 750, xeno: 9, tribReg: 320, tribHel: 260,
+    ground1: '#153d59', ground2: '#0e2b40', rim: '#38bdf8',
+    haze: 'rgba(56,189,248,0.09)', dustCol: 'rgba(186,230,253,0.48)',
+    hazard: 'Cracked Glacial Blue Ice',
+    lootReg: 1450, lootHel: 1150, xeno: 18, tribReg: 440, tribHel: 360, tribXeno: 3,
     layout: [
-      { t: 'hq', gx: 10, gy: 10, l: 2 }, { t: 'extractor', gx: 7, gy: 8, l: 2 }, { t: 'refinery', gx: 14, gy: 8, l: 2 },
-      { t: 'vault', gx: 7, gy: 13, l: 2 }, { t: 'solar', gx: 14, gy: 13, l: 2 },
-      { t: 'laser', gx: 9, gy: 7, l: 2 }, { t: 'laser', gx: 12, gy: 14, l: 2 }, { t: 'mortar', gx: 13, gy: 10, l: 1 },
-      { t: 'wall', gx: 9, gy: 9, l: 2 }, { t: 'wall', gx: 10, gy: 9, l: 2 }, { t: 'wall', gx: 11, gy: 9, l: 2 }, { t: 'wall', gx: 12, gy: 9, l: 2 },
-      { t: 'wall', gx: 9, gy: 10, l: 2 }, { t: 'wall', gx: 9, gy: 11, l: 2 }, { t: 'wall', gx: 9, gy: 12, l: 2 },
-      { t: 'wall', gx: 9, gy: 13, l: 2 }, { t: 'wall', gx: 10, gy: 13, l: 2 }, { t: 'wall', gx: 11, gy: 13, l: 2 }, { t: 'wall', gx: 12, gy: 13, l: 2 }
+      { t: 'hq', gx: 10, gy: 10, l: 3 }, { t: 'extractor', gx: 7, gy: 8, l: 3 }, { t: 'refinery', gx: 14, gy: 8, l: 3 },
+      { t: 'vault', gx: 7, gy: 13, l: 3 }, { t: 'solar', gx: 14, gy: 13, l: 3 },
+      { t: 'laser', gx: 9, gy: 7, l: 3 }, { t: 'laser', gx: 12, gy: 14, l: 3 }, { t: 'mortar', gx: 13, gy: 10, l: 2 },
+      { t: 'wall', gx: 9, gy: 9, l: 3 }, { t: 'wall', gx: 10, gy: 9, l: 3 }, { t: 'wall', gx: 11, gy: 9, l: 3 }, { t: 'wall', gx: 12, gy: 9, l: 3 },
+      { t: 'wall', gx: 9, gy: 10, l: 3 }, { t: 'wall', gx: 9, gy: 11, l: 3 }, { t: 'wall', gx: 9, gy: 12, l: 3 },
+      { t: 'wall', gx: 9, gy: 13, l: 3 }, { t: 'wall', gx: 10, gy: 13, l: 3 }, { t: 'wall', gx: 11, gy: 13, l: 3 }, { t: 'wall', gx: 12, gy: 13, l: 3 }
     ]
   },
   {
-    id: 'titan', name: 'Titan Methane Docks', tier: 'Tier 3 • Hard', reqHq: 2,
+    id: 'titan', act: 2, name: 'Titan: Methane Dread-Docks', tier: 'Act 2 • Solar System 3', biome: 'titan',
+    reqHq: 3, reqStarport: 1, reqJumpgate: false,
     orb: 'radial-gradient(circle at 30% 30%, #fcd34d, #b45309)',
-    ground1: '#4d3a18', ground2: '#3b2c11', rim: '#6e5424',
-    lootReg: 1500, lootHel: 1200, xeno: 12, tribReg: 520, tribHel: 440,
+    ground1: '#523c16', ground2: '#3d2c0f', rim: '#ca8a04',
+    haze: 'rgba(245,158,11,0.13)', dustCol: 'rgba(252,211,77,0.42)',
+    hazard: 'Amber Methane Haze & Lakes',
+    lootReg: 1850, lootHel: 1480, xeno: 22, tribReg: 580, tribHel: 480, tribXeno: 4,
     layout: [
       { t: 'hq', gx: 10, gy: 10, l: 3 }, { t: 'extractor', gx: 6, gy: 10, l: 3 }, { t: 'refinery', gx: 15, gy: 10, l: 3 },
       { t: 'vault', gx: 10, gy: 6, l: 3 }, { t: 'vault', gx: 10, gy: 15, l: 3 },
       { t: 'laser', gx: 8, gy: 8, l: 3 }, { t: 'laser', gx: 13, gy: 8, l: 3 }, { t: 'laser', gx: 8, gy: 13, l: 3 },
-      { t: 'mortar', gx: 13, gy: 13, l: 2 }, { t: 'railgun', gx: 10, gy: 8, l: 1 },
+      { t: 'mortar', gx: 13, gy: 13, l: 2 }, { t: 'railgun', gx: 10, gy: 8, l: 2 },
       { t: 'wall', gx: 9, gy: 9, l: 3 }, { t: 'wall', gx: 10, gy: 9, l: 3 }, { t: 'wall', gx: 11, gy: 9, l: 3 }, { t: 'wall', gx: 12, gy: 9, l: 3 }, { t: 'wall', gx: 13, gy: 9, l: 3 },
       { t: 'wall', gx: 9, gy: 13, l: 3 }, { t: 'wall', gx: 10, gy: 13, l: 3 }, { t: 'wall', gx: 11, gy: 13, l: 3 }, { t: 'wall', gx: 12, gy: 13, l: 3 }, { t: 'wall', gx: 13, gy: 13, l: 3 }
     ]
   },
   {
-    id: 'kepler', name: 'Kepler-186f Colony', tier: 'Tier 4 • Very Hard', reqHq: 2,
-    orb: 'radial-gradient(circle at 30% 30%, #34d399, #065f46)',
-    ground1: '#144233', ground2: '#0e3025', rim: '#1e634c',
-    lootReg: 2400, lootHel: 1900, xeno: 17, tribReg: 800, tribHel: 680,
+    id: 'ceres', act: 2, name: 'Ceres: Asteroid Pirate Belt', tier: 'Act 2 • Solar System 4', biome: 'ceres',
+    reqHq: 3, reqStarport: 1, reqJumpgate: false,
+    orb: 'radial-gradient(circle at 30% 30%, #9ca3af, #1f2937)',
+    ground1: '#262933', ground2: '#1a1c24', rim: '#6b7280',
+    haze: 'rgba(148,163,184,0.06)', dustCol: 'rgba(209,213,219,0.40)',
+    hazard: 'Dark Basalt Asteroid Crust',
+    lootReg: 2250, lootHel: 1750, xeno: 26, tribReg: 720, tribHel: 560, tribXeno: 5,
     layout: [
-      { t: 'hq', gx: 10, gy: 10, l: 4 }, { t: 'biodome', gx: 6, gy: 7, l: 3 }, { t: 'biodome', gx: 15, gy: 7, l: 3 },
+      { t: 'hq', gx: 10, gy: 10, l: 4 }, { t: 'vault', gx: 6, gy: 8, l: 3 }, { t: 'vault', gx: 15, gy: 8, l: 3 },
+      { t: 'extractor', gx: 6, gy: 14, l: 4 }, { t: 'refinery', gx: 15, gy: 14, l: 4 },
+      { t: 'laser', gx: 8, gy: 10, l: 4 }, { t: 'laser', gx: 13, gy: 10, l: 4 },
+      { t: 'mortar', gx: 10, gy: 7, l: 3 }, { t: 'railgun', gx: 10, gy: 14, l: 2 },
+      { t: 'wall', gx: 8, gy: 8, l: 3 }, { t: 'wall', gx: 9, gy: 8, l: 3 }, { t: 'wall', gx: 12, gy: 8, l: 3 }, { t: 'wall', gx: 13, gy: 8, l: 3 },
+      { t: 'wall', gx: 8, gy: 13, l: 3 }, { t: 'wall', gx: 9, gy: 13, l: 3 }, { t: 'wall', gx: 12, gy: 13, l: 3 }, { t: 'wall', gx: 13, gy: 13, l: 3 }
+    ]
+  },
+
+  // ===================== ACT 3 — DEEP SPACE & UNIVERSE (HQ Lv 4–5 + Quantum Jumpgate) =====================
+  {
+    id: 'kepler', act: 3, name: 'Kepler-186f', tier: 'Act 3 • Deep Space 1', biome: 'kepler',
+    reqHq: 4, reqStarport: 1, reqJumpgate: true,
+    orb: 'radial-gradient(circle at 30% 30%, #34d399, #065f46)',
+    ground1: '#144535', ground2: '#0d2e23', rim: '#10b981',
+    haze: 'rgba(16,185,129,0.10)', dustCol: 'rgba(110,231,183,0.46)',
+    hazard: 'Emerald Bio-Alien Spore World',
+    lootReg: 2800, lootHel: 2250, xeno: 32, tribReg: 960, tribHel: 820, tribXeno: 7,
+    layout: [
+      { t: 'hq', gx: 10, gy: 10, l: 4 }, { t: 'biodome', gx: 6, gy: 7, l: 4 }, { t: 'biodome', gx: 15, gy: 7, l: 4 },
       { t: 'extractor', gx: 6, gy: 14, l: 4 }, { t: 'refinery', gx: 15, gy: 14, l: 4 },
       { t: 'laser', gx: 8, gy: 10, l: 4 }, { t: 'laser', gx: 13, gy: 10, l: 4 },
       { t: 'mortar', gx: 10, gy: 7, l: 3 }, { t: 'mortar', gx: 10, gy: 14, l: 3 },
-      { t: 'railgun', gx: 8, gy: 8, l: 2 }, { t: 'railgun', gx: 13, gy: 13, l: 2 },
+      { t: 'railgun', gx: 8, gy: 8, l: 3 }, { t: 'railgun', gx: 13, gy: 13, l: 3 },
       { t: 'wall', gx: 7, gy: 9, l: 4 }, { t: 'wall', gx: 7, gy: 10, l: 4 }, { t: 'wall', gx: 7, gy: 11, l: 4 }, { t: 'wall', gx: 7, gy: 12, l: 4 },
       { t: 'wall', gx: 15, gy: 9, l: 4 }, { t: 'wall', gx: 15, gy: 10, l: 4 }, { t: 'wall', gx: 15, gy: 11, l: 4 }, { t: 'wall', gx: 15, gy: 12, l: 4 }
     ]
   },
   {
-    id: 'obsidian', name: 'Obsidian Prime Citadel', tier: 'Tier 5 • Boss', reqHq: 3,
-    orb: 'radial-gradient(circle at 30% 30%, #f43f5e, #4c0519)',
-    ground1: '#3b111c', ground2: '#290a12', rim: '#611b2d',
-    lootReg: 4200, lootHel: 3500, xeno: 27, tribReg: 1400, tribHel: 1200,
+    id: 'obsidian', act: 3, name: 'Obsidian Nebula', tier: 'Act 3 • Deep Space 2', biome: 'obsidian',
+    reqHq: 4, reqStarport: 1, reqJumpgate: true,
+    orb: 'radial-gradient(circle at 30% 30%, #c084fc, #3b0764)',
+    ground1: '#2a1545', ground2: '#1a0c2e', rim: '#9333ea',
+    haze: 'rgba(147,51,234,0.12)', dustCol: 'rgba(216,180,254,0.46)',
+    hazard: 'Violet Crystal Lattice World',
+    lootReg: 3500, lootHel: 2850, xeno: 40, tribReg: 1250, tribHel: 1050, tribXeno: 9,
     layout: [
-      { t: 'hq', gx: 10, gy: 10, l: 5 }, { t: 'vault', gx: 6, gy: 10, l: 5 }, { t: 'vault', gx: 15, gy: 10, l: 5 },
-      { t: 'extractor', gx: 10, gy: 5, l: 5 }, { t: 'refinery', gx: 10, gy: 16, l: 5 },
+      { t: 'hq', gx: 10, gy: 10, l: 4 }, { t: 'vault', gx: 6, gy: 10, l: 4 }, { t: 'vault', gx: 15, gy: 10, l: 4 },
+      { t: 'extractor', gx: 10, gy: 5, l: 4 }, { t: 'refinery', gx: 10, gy: 16, l: 4 },
+      { t: 'laser', gx: 8, gy: 8, l: 4 }, { t: 'laser', gx: 13, gy: 8, l: 4 }, { t: 'laser', gx: 8, gy: 13, l: 4 }, { t: 'laser', gx: 13, gy: 13, l: 4 },
+      { t: 'mortar', gx: 10, gy: 7, l: 4 }, { t: 'railgun', gx: 10, gy: 14, l: 3 },
+      { t: 'wall', gx: 7, gy: 7, l: 4 }, { t: 'wall', gx: 8, gy: 7, l: 4 }, { t: 'wall', gx: 9, gy: 7, l: 4 }, { t: 'wall', gx: 12, gy: 7, l: 4 }, { t: 'wall', gx: 13, gy: 7, l: 4 }, { t: 'wall', gx: 14, gy: 7, l: 4 },
+      { t: 'wall', gx: 7, gy: 15, l: 4 }, { t: 'wall', gx: 8, gy: 15, l: 4 }, { t: 'wall', gx: 9, gy: 15, l: 4 }, { t: 'wall', gx: 12, gy: 15, l: 4 }, { t: 'wall', gx: 13, gy: 15, l: 4 }, { t: 'wall', gx: 14, gy: 15, l: 4 }
+    ]
+  },
+  {
+    id: 'valkyrie', act: 3, name: 'Valkyrie Ringworld', tier: 'Act 3 • Deep Space 3', biome: 'valkyrie',
+    reqHq: 4, reqStarport: 1, reqJumpgate: true,
+    orb: 'radial-gradient(circle at 30% 30%, #93c5fd, #1e293b)',
+    ground1: '#1f2d42', ground2: '#141e2e', rim: '#60a5fa',
+    haze: 'rgba(56,189,248,0.08)', dustCol: 'rgba(147,197,253,0.44)',
+    hazard: 'Metallic Megastructure Deck',
+    lootReg: 4300, lootHel: 3500, xeno: 50, tribReg: 1550, tribHel: 1300, tribXeno: 12,
+    layout: [
+      { t: 'hq', gx: 10, gy: 10, l: 5 }, { t: 'lab', gx: 6, gy: 6, l: 5 }, { t: 'vault', gx: 15, gy: 6, l: 5 },
+      { t: 'extractor', gx: 6, gy: 15, l: 5 }, { t: 'refinery', gx: 15, gy: 15, l: 5 },
       { t: 'laser', gx: 8, gy: 8, l: 5 }, { t: 'laser', gx: 13, gy: 8, l: 5 }, { t: 'laser', gx: 8, gy: 13, l: 5 }, { t: 'laser', gx: 13, gy: 13, l: 5 },
       { t: 'mortar', gx: 10, gy: 7, l: 4 }, { t: 'mortar', gx: 10, gy: 14, l: 4 },
-      { t: 'railgun', gx: 7, gy: 10, l: 3 }, { t: 'railgun', gx: 14, gy: 10, l: 3 },
+      { t: 'railgun', gx: 7, gy: 10, l: 4 }, { t: 'railgun', gx: 14, gy: 10, l: 4 },
+      { t: 'wall', gx: 7, gy: 8, l: 5 }, { t: 'wall', gx: 7, gy: 9, l: 5 }, { t: 'wall', gx: 7, gy: 12, l: 5 }, { t: 'wall', gx: 7, gy: 13, l: 5 },
+      { t: 'wall', gx: 15, gy: 8, l: 5 }, { t: 'wall', gx: 15, gy: 9, l: 5 }, { t: 'wall', gx: 15, gy: 12, l: 5 }, { t: 'wall', gx: 15, gy: 13, l: 5 }
+    ]
+  },
+  {
+    id: 'xylar_citadel', act: 3, name: 'Xylar Homeworld Citadel', tier: 'Act 3 • Final Boss Citadel', biome: 'citadel', boss: true,
+    reqHq: 5, reqStarport: 1, reqJumpgate: true,
+    orb: 'radial-gradient(circle at 30% 30%, #f43f5e, #3b0764)',
+    ground1: '#330e24', ground2: '#210717', rim: '#f43f5e',
+    haze: 'rgba(244,63,94,0.13)', dustCol: 'rgba(240,171,252,0.48)',
+    hazard: "Archon Krall's Flagship Citadel",
+    lootReg: 6200, lootHel: 5200, xeno: 80, tribReg: 2100, tribHel: 1800, tribXeno: 18,
+    layout: [
+      { t: 'hq', gx: 10, gy: 10, l: 5, flagship: true },
+      { t: 'vault', gx: 5, gy: 10, l: 5 }, { t: 'vault', gx: 16, gy: 10, l: 5 },
+      { t: 'extractor', gx: 10, gy: 5, l: 5 }, { t: 'refinery', gx: 10, gy: 16, l: 5 },
+      { t: 'laser', gx: 8, gy: 8, l: 5, flagship: true }, { t: 'laser', gx: 13, gy: 8, l: 5, flagship: true },
+      { t: 'laser', gx: 8, gy: 13, l: 5 }, { t: 'laser', gx: 13, gy: 13, l: 5 },
+      { t: 'mortar', gx: 10, gy: 7, l: 5, flagship: true }, { t: 'mortar', gx: 10, gy: 14, l: 5 },
+      { t: 'railgun', gx: 7, gy: 10, l: 5, flagship: true }, { t: 'railgun', gx: 14, gy: 10, l: 5, flagship: true },
       { t: 'wall', gx: 7, gy: 7, l: 5 }, { t: 'wall', gx: 8, gy: 7, l: 5 }, { t: 'wall', gx: 9, gy: 7, l: 5 }, { t: 'wall', gx: 12, gy: 7, l: 5 }, { t: 'wall', gx: 13, gy: 7, l: 5 }, { t: 'wall', gx: 14, gy: 7, l: 5 },
-      { t: 'wall', gx: 7, gy: 15, l: 5 }, { t: 'wall', gx: 8, gy: 15, l: 5 }, { t: 'wall', gx: 9, gy: 15, l: 5 }, { t: 'wall', gx: 12, gy: 15, l: 5 }, { t: 'wall', gx: 13, gy: 15, l: 5 }, { t: 'wall', gx: 14, gy: 15, l: 5 }
+      { t: 'wall', gx: 7, gy: 15, l: 5 }, { t: 'wall', gx: 8, gy: 15, l: 5 }, { t: 'wall', gx: 9, gy: 15, l: 5 }, { t: 'wall', gx: 12, gy: 15, l: 5 }, { t: 'wall', gx: 13, gy: 15, l: 5 }, { t: 'wall', gx: 14, gy: 15, l: 5 },
+      { t: 'wall', gx: 6, gy: 9, l: 5 }, { t: 'wall', gx: 6, gy: 12, l: 5 }, { t: 'wall', gx: 16, gy: 9, l: 5 }, { t: 'wall', gx: 16, gy: 12, l: 5 }
     ]
   }
 ];

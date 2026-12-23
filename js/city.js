@@ -48,7 +48,7 @@ export function placementBlocker(type) {
   if (countB(state, type) >= d.max) return 'Max Built';
   if (d.pwrUse > 0 && pwr.used + d.pwrUse > pwr.cap) return 'Need Solar Array';
   if (d.time > 0 && eng.free <= 0) return 'Engineers Busy';
-  if (!canAfford({ reg: d.costReg, hel: d.costHel })) return 'Need Resources';
+  if (!canAfford({ reg: d.costReg, hel: d.costHel, xeno: d.costXeno || 0 })) return 'Need Resources';
   return '';
 }
 
@@ -59,7 +59,7 @@ export function tryPlaceAt(gx, gy) {
     if (!canPlaceAt(gx, gy, d.size)) { notify('Cannot place here!', 'var(--danger)'); emit('sfx', 'error'); return; }
     const why = placementBlocker(type);
     if (why) { notify(why, 'var(--danger)'); emit('sfx', 'error'); cancelPlacement(); return; }
-    spend({ reg: d.costReg, hel: d.costHel });
+    spend({ reg: d.costReg, hel: d.costHel, xeno: d.costXeno || 0 });
     const now = Date.now();
     const nb = {
       id: state.nextId++, type, gx, gy, level: 1, stored: 0,
@@ -283,20 +283,21 @@ export function tickCity(dt, planets) {
     if (o.clearEnd > 0 && o.clearEnd <= epoch) finishClear(o, i);
   }
 
-  // Passive Galactic Tribute from conquered colonies (planets list comes from combat/config)
+  // Passive Galactic Tribute from conquered colonies (Alloy, Helium-3 & Xeno-Cores)
   if (planets) planets.forEach(p => {
     if (state.planets[p.id] && state.planets[p.id].stars >= 1) {
-      state.tributeReg = Math.min(5000, state.tributeReg + (p.tribReg / 60) * dt);
-      state.tributeHel = Math.min(5000, state.tributeHel + (p.tribHel / 60) * dt);
+      state.tributeReg = Math.min(8000, (state.tributeReg || 0) + ((p.tribReg || 0) / 60) * dt);
+      state.tributeHel = Math.min(8000, (state.tributeHel || 0) + ((p.tribHel || 0) / 60) * dt);
+      if (p.tribXeno) state.tributeXeno = Math.min(500, (state.tributeXeno || 0) + (p.tribXeno / 60) * dt);
     }
   });
 }
 
 export function claimTribute() {
-  const r = Math.floor(state.tributeReg), h = Math.floor(state.tributeHel);
-  addResources({ reg: r, hel: h });
-  state.tributeReg = 0; state.tributeHel = 0;
-  emit('sfx', 'coin');
-  notify(`Claimed Galactic Tribute: +${r}⛏ +${h}⚗`, 'var(--green)');
+  const r = Math.floor(state.tributeReg || 0), h = Math.floor(state.tributeHel || 0), x = Math.floor(state.tributeXeno || 0);
+  addResources({ reg: r, hel: h, xeno: x });
+  state.tributeReg = 0; state.tributeHel = 0; state.tributeXeno = 0;
+  emit('sfx', x > 0 ? 'relic' : 'coin');
+  notify(`Claimed Galactic Tribute: +${r}⛏ +${h}⚗${x > 0 ? ` +${x}💠` : ''}`, 'var(--green)');
   emit('changed');
 }

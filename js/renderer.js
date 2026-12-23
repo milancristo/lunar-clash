@@ -621,6 +621,61 @@ ART.starport = c => {
   }
 };
 
+// --- Quantum Jumpgate (3x3 interstellar portal — unlocks Act 3 & Endless Warp Raids) ---
+ART.jumpgate = c => {
+  const { b, pal, tier, t, cx, cy, eclipse, glowBoost } = c, gx = b.gx, gy = b.gy;
+  // Base deck & Xeno-Core conduits
+  boxP(gx + 0.12, gy + 0.12, 2.76, 2.76, 9, pal);
+  isoPoly(gx + 0.35, gy + 0.35, 2.3, 2.3, eclipse ? 'rgba(6,12,28,0.68)' : 'rgba(8,14,32,0.48)', '#2dd4bf', 1.8);
+  if (tier >= 2) xenoConduits(gx + 0.12, gy + 0.12, 2.76, 2.76, 9, 0, t, eclipse);
+
+  // Corner stabilizer pylons
+  [[0.4, 0.4], [2.6, 0.4], [2.6, 2.6], [0.4, 2.6]].forEach(([ox, oy], i) => {
+    const p = gridToIso(gx + ox, gy + oy);
+    line(p.x, p.y - 8, p.x, p.y - 22 - b.level * 2, '#64748b', 3);
+    glowDot(p.x, p.y - 23 - b.level * 2, 6 * glowBoost, i % 2 ? 'rgba(45,212,191,0.95)' : 'rgba(168,85,247,0.95)', 0.65 + 0.35 * Math.sin(t * 4 + i));
+  });
+
+  // Grand circular wormhole gate frame
+  const gyc = cy - 40 - b.level * 2;
+  const rx = 31 + b.level * 1.4, ry = 24 + b.level * 1.1;
+  // Glowing outer halo
+  glowDot(cx, gyc, (rx + 14) * glowBoost, 'rgba(139,92,246,0.45)', 0.6 + 0.25 * Math.sin(t * 3));
+  // Swirling wormhole interior
+  const vg = ctx.createRadialGradient(cx, gyc, 2, cx, gyc, rx * 0.92);
+  vg.addColorStop(0, '#f8fafc');
+  vg.addColorStop(0.28, 'rgba(94,234,212,0.92)');
+  vg.addColorStop(0.65, 'rgba(139,92,246,0.78)');
+  vg.addColorStop(1, 'rgba(15,23,42,0.1)');
+  ctx.fillStyle = vg;
+  ctx.beginPath(); ctx.ellipse(cx, gyc, rx * 0.84, ry * 0.84, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Animated vortex arcs inside the portal
+  ctx.save();
+  for (let i = 0; i < 4; i++) {
+    const a0 = t * (1.8 + i * 0.35) + i * 1.57;
+    ctx.strokeStyle = i % 2 ? 'rgba(94,234,212,0.85)' : 'rgba(216,180,254,0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, gyc, rx * (0.35 + i * 0.13), ry * (0.35 + i * 0.13), 0, a0, a0 + 1.35); ctx.stroke();
+  }
+  ctx.restore();
+
+  // Outer metallic/alien-hybrid portal ring
+  ctx.strokeStyle = tier >= 3 ? '#1e1b4b' : '#cbd5e1';
+  ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.ellipse(cx, gyc, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#2dd4bf';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.ellipse(cx, gyc, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+
+  // Support arches anchoring ring to base
+  line(cx - rx * 0.78, gyc + ry * 0.62, cx - 28, cy - 6, pal.dark, 5);
+  line(cx + rx * 0.78, gyc + ry * 0.62, cx + 28, cy - 6, pal.dark, 5);
+
+  // Floating quantum ring at higher levels
+  if (b.level >= 2) energyRing(cx, gyc - ry - 6, rx * 0.62, 6, t * 1.6, 'rgba(94,234,212,0.9)', eclipse);
+};
+
 /** Render a drop-in building sprite anchored cleanly to its isometric diamond bottom-center. */
 function drawBuildingSprite(b, s, sprite, eclipse) {
   const { img, scale = 1, offsetY = 0 } = sprite;
@@ -654,7 +709,7 @@ function drawBuilding(b, t, all, eclipse) {
 
   // footprint highlight
   if (!(b.type === 'hq' && b.level === 1)) {
-    isoPoly(b.gx, b.gy, s, s, isSel ? 'rgba(56,189,248,0.28)' : 'rgba(0,0,0,0.24)', isSel ? '#38bdf8' : 'rgba(255,255,255,0.08)', isSel ? 2 : 1);
+    isoPoly(b.gx, b.gy, s, s, isSel ? 'rgba(56,189,248,0.28)' : b.flagship ? 'rgba(244,63,94,0.24)' : 'rgba(0,0,0,0.24)', isSel ? '#38bdf8' : b.flagship ? '#f43f5e' : 'rgba(255,255,255,0.08)', isSel || b.flagship ? 2 : 1);
   } else if (isSel) isoPoly(b.gx, b.gy, s, s, 'rgba(56,189,248,0.22)', '#38bdf8', 2);
 
   const renderBody = () => {
@@ -667,10 +722,14 @@ function drawBuilding(b, t, all, eclipse) {
     drawScaffold(b, s, t, center, now);
   } else {
     renderBody();
+    if (b.flagship) {
+      const pul = 0.55 + 0.45 * Math.sin(t * 5 + b.id);
+      energyRing(center.x, center.y - 36, s * 11, s * 4.5, t * 1.8, `rgba(244,63,94,${pul})`, true);
+    }
     if (b.type !== 'wall') {
-      ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(center.x - 13, center.y + 5, 26, 13);
-      ctx.fillStyle = tier === 3 ? '#5eead4' : '#fff'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(`L${b.level}`, center.x, center.y + 15);
+      ctx.fillStyle = b.flagship ? 'rgba(136,19,55,0.92)' : 'rgba(15,23,42,0.88)'; ctx.fillRect(center.x - 13, center.y + 5, 26, 13);
+      ctx.fillStyle = b.flagship ? '#fda4af' : tier === 3 ? '#5eead4' : '#fff'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(b.flagship ? `★L${b.level}` : `L${b.level}`, center.x, center.y + 15);
     }
   }
 
@@ -1062,11 +1121,92 @@ function getTiledTerrainCanvas(tileSprite) {
   return off;
 }
 
-function drawGround(planet, eclipse) {
+function drawBiomeFeatures(planet, t) {
+  if (!planet || !planet.biome || planet.biome === 'lunar') return;
+  const b = planet.biome;
+  ctx.save();
+  if (b === 'mars') {
+    // Rusty wind-swept iron-oxide ridges
+    for (let i = 0; i < 10; i++) {
+      const a = gridToIso(2 + (i * 2.1) % 18, 2 + (i * 3.7) % 18);
+      const z = gridToIso(Math.min(GRID - 1, 5 + (i * 2.1) % 18), Math.min(GRID - 1, 3 + (i * 3.7) % 18));
+      line(a.x, a.y, z.x, z.y, 'rgba(251,146,60,0.18)', 3);
+    }
+  } else if (b === 'europa') {
+    // Cracked glacial blue ice fissures across the frozen crust
+    ctx.strokeStyle = 'rgba(186,230,253,0.42)';
+    ctx.lineWidth = 1.6;
+    const cracks = [
+      [[2, 4], [7, 8], [13, 6], [20, 11]],
+      [[4, 18], [9, 14], [15, 17], [21, 13]],
+      [[11, 2], [10, 9], [14, 14], [12, 22]],
+      [[2, 13], [8, 12], [11, 16]]
+    ];
+    cracks.forEach(path => {
+      ctx.beginPath();
+      path.forEach(([gx, gy], idx) => { const p = gridToIso(gx, gy); idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); });
+      ctx.stroke();
+    });
+  } else if (b === 'titan') {
+    // Dark liquid-methane hydrocarbon pools with amber rim glow
+    [[5, 5, 2.2], [18, 6, 1.9], [6, 18, 2.4], [18, 18, 2.1]].forEach(([gx, gy, r]) => {
+      const p = gridToIso(gx, gy);
+      ctx.fillStyle = 'rgba(18,14,8,0.68)';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, r * 24, r * 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(251,191,36,0.34)'; ctx.lineWidth = 2; ctx.stroke();
+    });
+  } else if (b === 'ceres') {
+    // Dark rocky asteroid mineral veins & impact scars
+    for (let i = 0; i < 8; i++) {
+      const p = gridToIso(3 + (i * 2.9) % 18, 3 + (i * 4.3) % 18);
+      ctx.fillStyle = 'rgba(148,163,184,0.16)';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 18, 9, 0, 0, Math.PI * 2); ctx.fill();
+      glowDot(p.x, p.y, 6, 'rgba(226,232,240,0.28)');
+    }
+  } else if (b === 'kepler') {
+    // Bioluminescent emerald spore rings
+    [[4, 6], [19, 5], [5, 19], [19, 18], [12, 3], [12, 21]].forEach(([gx, gy], i) => {
+      const p = gridToIso(gx, gy);
+      const pul = 0.55 + 0.45 * Math.sin(t * 2.2 + i);
+      glowDot(p.x, p.y, 24, `rgba(45,212,191,${0.25 * pul})`);
+      ctx.strokeStyle = `rgba(52,211,153,${0.45 * pul})`; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 22, 11, 0, 0, Math.PI * 2); ctx.stroke();
+    });
+  } else if (b === 'obsidian') {
+    // Faceted glowing violet crystal clusters along the outer perimeter
+    [[3, 4], [20, 4], [4, 20], [20, 19], [2, 12], [21, 12]].forEach(([gx, gy], i) => {
+      const p = gridToIso(gx, gy);
+      const pul = 0.6 + 0.4 * Math.sin(t * 2.8 + i);
+      glowDot(p.x, p.y - 6, 22, `rgba(192,132,252,${0.32 * pul})`);
+      ctx.fillStyle = '#a855f7';
+      ctx.beginPath(); ctx.moveTo(p.x - 6, p.y + 2); ctx.lineTo(p.x, p.y - 16); ctx.lineTo(p.x + 6, p.y + 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e9d5ff';
+      ctx.beginPath(); ctx.moveTo(p.x - 2, p.y + 2); ctx.lineTo(p.x, p.y - 16); ctx.lineTo(p.x + 3, p.y + 2); ctx.closePath(); ctx.fill();
+    });
+  } else if (b === 'valkyrie') {
+    // Illuminated metallic megastructure deck conduits
+    ctx.strokeStyle = 'rgba(96,165,250,0.28)'; ctx.lineWidth = 1.8;
+    for (let i = 4; i <= 20; i += 4) {
+      const a = gridToIso(i, 0), z = gridToIso(i, GRID), c = gridToIso(0, i), d = gridToIso(GRID, i);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(z.x, z.y); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
+    }
+  } else if (b === 'citadel') {
+    // Pulsing crimson & violet Xylar Homeworld conduits radiating from the Citadel core
+    const pul = 0.45 + 0.4 * Math.sin(t * 3.5);
+    ctx.strokeStyle = `rgba(244,63,94,${pul})`; ctx.lineWidth = 2.4;
+    [[11.5, 0], [11.5, GRID], [0, 11.5], [GRID, 11.5]].forEach(([tx, ty]) => {
+      const a = gridToIso(11.5, 11.5), z = gridToIso(tx, ty);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(z.x, z.y); ctx.stroke();
+    });
+  }
+  ctx.restore();
+}
+
+function drawGround(planet, eclipse, t) {
   const g1 = planet ? planet.ground1 : (eclipse ? '#151c2f' : '#2d374c');
   const rim = planet ? planet.rim : (eclipse ? '#29395d' : '#4a5a78');
   const left = gridToIso(0, GRID), bot = gridToIso(GRID, GRID), right = gridToIso(GRID, 0);
-  ctx.fillStyle = eclipse ? '#080c17' : '#101622';
+  ctx.fillStyle = planet ? planet.ground2 : (eclipse ? '#080c17' : '#101622');
   ctx.beginPath(); ctx.moveTo(left.x, left.y); ctx.lineTo(bot.x, bot.y); ctx.lineTo(bot.x, bot.y + 30); ctx.lineTo(left.x, left.y + 30); ctx.closePath(); ctx.fill();
   ctx.fillStyle = eclipse ? '#04060d' : '#090d16';
   ctx.beginPath(); ctx.moveTo(bot.x, bot.y); ctx.lineTo(right.x, right.y); ctx.lineTo(right.x, right.y + 30); ctx.lineTo(bot.x, bot.y + 30); ctx.closePath(); ctx.fill();
@@ -1101,6 +1241,8 @@ function drawGround(planet, eclipse) {
       ctx.beginPath(); ctx.ellipse(p.x, p.y, d.r * 7, d.r * 3.5, 0, 0, 7); ctx.fill();
     }
   });
+
+  drawBiomeFeatures(planet, t);
 
   const placing = session.placingType || session.movingBuildingId;
   ctx.strokeStyle = placing ? 'rgba(125,211,252,0.22)' : (eclipse ? 'rgba(148,163,184,0.06)' : 'rgba(255,255,255,0.05)');
@@ -1166,7 +1308,7 @@ export function render(now, scene) {
   ctx.translate(view.w / 2, view.h / 2); ctx.scale(cam.zoom, cam.zoom); ctx.translate(-cam.x, -cam.y);
 
   // --- Layer 1: terrain, decals, borders, range ring ---
-  drawGround(raid ? raid.planet : null, eclipse);
+  drawGround(raid ? raid.planet : null, eclipse, t);
   if (session.mode !== 'raid') drawCrashDecals();
   if (session.mode === 'raid') isoPoly(4, 4, GRID - 8, GRID - 8, 'rgba(244,63,94,0.06)', 'rgba(244,63,94,0.65)', 2);
   if (session.mode === 'defense') {
@@ -1288,11 +1430,17 @@ export function render(now, scene) {
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // --- Layer 6: drifting lunar dust motes (screen space) ---
-  ctx.fillStyle = eclipse ? 'rgba(147,197,253,0.4)' : 'rgba(203,213,225,0.36)';
+  // --- Layer 6: biome atmospheric haze tint & drifting dust / spores / frost ---
+  const rp = raid ? raid.planet : null;
+  if (rp && rp.haze) {
+    ctx.fillStyle = rp.haze;
+    ctx.fillRect(0, 0, view.w, view.h);
+  }
+  const windSpeed = rp && rp.biome === 'mars' ? 54 : rp && rp.biome === 'titan' ? 28 : 14;
+  ctx.fillStyle = (rp && rp.dustCol) ? rp.dustCol : (eclipse ? 'rgba(147,197,253,0.4)' : 'rgba(203,213,225,0.36)');
   for (let i = 0; i < dust.length; i++) {
     const d = dust[i];
-    const x = ((d.x * view.w + t * 14 * d.s - cam.x * 0.08 * d.s) % (view.w + 20) + view.w + 20) % (view.w + 20) - 10;
+    const x = ((d.x * view.w + t * windSpeed * d.s - cam.x * 0.08 * d.s) % (view.w + 20) + view.w + 20) % (view.w + 20) - 10;
     const y = ((d.y * view.h + Math.sin(t * 0.45 + d.ph) * 14 + t * 2.5 * d.s) % view.h + view.h) % view.h;
     ctx.globalAlpha = (eclipse ? 0.14 : 0.18) + 0.18 * d.s;
     ctx.beginPath(); ctx.arc(x, y, d.r, 0, Math.PI * 2); ctx.fill();

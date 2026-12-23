@@ -6,7 +6,7 @@
    * Event-driven triggers (relic dug -> Krall taunts, HQ repaired -> ...)
    Logic talks to the UI only via bus events ('dialogue', 'loreUnlocked', ...).
    ============================================================================ */
-import { state, session, on, emit, notify, countB, getHqLvl, addResources, addXP } from './state.js';
+import { state, session, on, emit, notify, countB, getHqLvl, getStarportLvl, hasJumpgate, addResources, addXP } from './state.js';
 
 // ---------------------------------------------------------------------------
 // Speakers
@@ -101,34 +101,78 @@ export const DIALOGUES = {
   ],
   act1_complete: [
     { who: 'aria',  text: 'All three Dark Side Lunar Outposts neutralized! The Moon belongs to humanity again, Commander.' },
-    { who: 'vance', text: 'Then we take the fight across the Solar System next. Mars, Europa, Titan — we’re coming.' },
-    { who: 'aria',  text: 'Act 1 complete! Upgrade your Starport and Command HQ to prepare for full Solar System & Deep Space expansion.' }
+    { who: 'vance', text: 'Then we take the fight across the Solar System next. Mars, Europa, Titan, Ceres — we’re coming.' },
+    { who: 'aria',  text: 'Act 2 is ready! Upgrade Command HQ to Level 3 and build a Starport Launchpad to open the Solar System tab in the Galactic Atlas.' }
+  ],
+  o_act2_start: [
+    { who: 'aria',  text: 'Chapter 3: Solar System Expansion! Upgrade Command HQ to Lv.3 and construct a Starport Launchpad to reach Mars, Europa, Titan, and Ceres.' }
+  ],
+  solar_unlocked: [
+    { who: 'aria',  text: 'Starport telemetry locked across Sol! Act 2 — Solar System is now open in the Galactic Atlas. Every world we liberate sends permanent Alloy, Helium-3, and Xeno-Core tribute.' },
+    { who: 'krall', text: 'You dare leave your crater, Vance? Mars will bury you in rust, and Europa will freeze your bones!' },
+    { who: 'vance', text: 'Tell your garrisons to brace for landing, Krall.' }
+  ],
+  o_solar_push: [
+    { who: 'aria',  text: 'Mars Colony established! Now liberate Europa, Titan, and the Ceres Asteroid Belt to secure the entire Solar System.' }
+  ],
+  o_jumpgate: [
+    { who: 'aria',  text: 'The Solar System is ours, Commander! Our scientists decoded the Jumpgate Seed. Upgrade Command HQ to Lv.4 and construct the Quantum Jumpgate in the Science & Space Shop.' }
+  ],
+  jumpgate_online: [
+    { who: 'aria',  text: 'Quantum Jumpgate stabilized! Wormhole corridors to Kepler-186f, Obsidian Nebula, Valkyrie Ringworld, and endless Uncharted Sectors are now open in Act 3!' },
+    { who: 'krall', text: 'A human Jumpgate?! How did you bend Xylar phase-space?! My Citadel fleet is mobilizing — come meet your extinction!' },
+    { who: 'vance', text: 'Hold the wormhole open, ARIA. We finish this in deep space.' }
+  ],
+  o_deep_push: [
+    { who: 'aria',  text: 'Act 3 begins! Break the Syndicate supply chain on Kepler-186f, Obsidian Nebula, and the Valkyrie Ringworld before assaulting the Citadel.' }
+  ],
+  o_citadel: [
+    { who: 'krall', text: 'All three outer sectors... shattered. Come then, Commander Vance! Upgrade your Command HQ to Lv.5 and face my Flagship Turrets at the Xylar Homeworld Citadel!' },
+    { who: 'aria',  text: 'This is the final battle of Project: Aegis. Bring your strongest Exo-Suit and Phase Troopers!' }
+  ],
+  citadel_victory: [
+    { who: 'krall', text: 'NO! My Citadel... my flagship batteries... How can a lone survivor from a wrecked ship break the Harvest Fleet?!' },
+    { who: 'vance', text: 'You ambushed the wrong colony ship, Krall. The Moon and the stars are free.' },
+    { who: 'aria',  text: 'Project: Aegis Campaign COMPLETE! Archon Krall is defeated, the cryopods are waking across Sol, and Endless Uncharted Sector Warp Mastery is now yours to push as far as you can!' }
   ]
 };
 
 // ---------------------------------------------------------------------------
-// Chapter objectives (Act 1: Chapter 1 Crash Site + Chapter 2 Counter-Offensive)
+// Chapter objectives (Acts 1, 2 & 3 — full Project: Aegis campaign)
 // ---------------------------------------------------------------------------
 export const CHAPTERS = [
-  { id: 1, act: 'Act 1 — The Moon', title: 'Chapter 1: Crash Site' },
-  { id: 2, act: 'Act 1 — The Moon', title: 'Chapter 2: Counter-Offensive' }
+  { id: 1, act: 'Act 1 — The Moon',         title: 'Chapter 1: Crash Site' },
+  { id: 2, act: 'Act 1 — The Moon',         title: 'Chapter 2: Counter-Offensive' },
+  { id: 3, act: 'Act 2 — Solar System',     title: 'Chapter 3: Solar Reclamation' },
+  { id: 4, act: 'Act 3 — Deep Space',       title: 'Chapter 4: Interstellar War' }
 ];
+const conquered = (s, id) => !!(s.planets && s.planets[id] && s.planets[id].stars >= 1);
 export const OBJECTIVES = [
-  { id: 'solar',     chapter: 1, text: 'Build a Solar Array to restore power',           intro: 'o_solar',     check: s => countB(s, 'solar') >= 1,     reward: { reg: 150, hel: 80 } },
-  { id: 'extractor', chapter: 1, text: 'Build a Regolith Extractor',                     intro: 'o_extractor', check: s => countB(s, 'extractor') >= 1, reward: { reg: 120, hel: 60 } },
-  { id: 'biodome',   chapter: 1, text: 'Build a Bio-Dome to restore oxygen',             intro: 'o_biodome',   check: s => countB(s, 'biodome') >= 1,   reward: { reg: 150, hel: 80 } },
-  { id: 'wrecks',    chapter: 1, text: 'Salvage 3 pieces of crash wreckage',             intro: 'o_wrecks',    check: s => (s.story.wrecks || 0) >= 3,  reward: { reg: 150, hel: 100 } },
-  { id: 'relic',     chapter: 1, text: 'Excavate an Alien Relic',                        intro: 'o_relic',     check: s => (s.story.logs || 0) >= 1,    reward: { reg: 150, xeno: 6 } },
-  { id: 'refinery',  chapter: 1, text: 'Build a Helium-3 Refinery',                      intro: 'o_refinery',  check: s => countB(s, 'refinery') >= 1,  reward: { reg: 200, hel: 100 } },
-  { id: 'laser',     chapter: 1, text: 'Build a Laser Cannon for defense',               intro: 'o_laser',     check: s => countB(s, 'laser') >= 1,     reward: { reg: 250, hel: 150, xeno: 3 } },
-  { id: 'hq2',       chapter: 1, text: 'Repair the Aegis-9: upgrade Command HQ to Lv.2', intro: 'o_hq2',       check: s => getHqLvl(s) >= 2,            reward: { reg: 400, hel: 250, xeno: 10 } },
+  { id: 'solar',      chapter: 1, text: 'Build a Solar Array to restore power',           intro: 'o_solar',      check: s => countB(s, 'solar') >= 1,     reward: { reg: 150, hel: 80 } },
+  { id: 'extractor',  chapter: 1, text: 'Build a Regolith Extractor',                     intro: 'o_extractor',  check: s => countB(s, 'extractor') >= 1, reward: { reg: 120, hel: 60 } },
+  { id: 'biodome',    chapter: 1, text: 'Build a Bio-Dome to restore oxygen',             intro: 'o_biodome',    check: s => countB(s, 'biodome') >= 1,   reward: { reg: 150, hel: 80 } },
+  { id: 'wrecks',     chapter: 1, text: 'Salvage 3 pieces of crash wreckage',             intro: 'o_wrecks',     check: s => (s.story.wrecks || 0) >= 3,  reward: { reg: 150, hel: 100 } },
+  { id: 'relic',      chapter: 1, text: 'Excavate an Alien Relic',                        intro: 'o_relic',      check: s => (s.story.logs || 0) >= 1,    reward: { reg: 150, xeno: 6 } },
+  { id: 'refinery',   chapter: 1, text: 'Build a Helium-3 Refinery',                      intro: 'o_refinery',   check: s => countB(s, 'refinery') >= 1,  reward: { reg: 200, hel: 100 } },
+  { id: 'laser',      chapter: 1, text: 'Build a Laser Cannon for defense',               intro: 'o_laser',      check: s => countB(s, 'laser') >= 1,     reward: { reg: 250, hel: 150, xeno: 3 } },
+  { id: 'hq2',        chapter: 1, text: 'Repair the Aegis-9: upgrade Command HQ to Lv.2', intro: 'o_hq2',        check: s => getHqLvl(s) >= 2,            reward: { reg: 400, hel: 250, xeno: 10 } },
 
   // Chapter 2 — Counter-Offensive (Defense Waves, Alien Tech & 3 Dark Side Lunar Outposts)
-  { id: 'defend1',   chapter: 2, text: 'Survive your first Xylar Defense Wave',          intro: 'o_defend1',   check: s => ((s.defense && s.defense.wins) || 0) >= 1, reward: { reg: 350, hel: 220, xeno: 8 } },
-  { id: 'alientech', chapter: 2, text: 'Research an Alien Tech upgrade in Research Lab', intro: 'o_alientech', check: s => Object.values(s.alienTech || {}).some(v => v >= 1), reward: { reg: 400, hel: 300, xeno: 6 } },
-  { id: 'outpost1',  chapter: 2, text: 'Conquer Dark Side Relay Alpha (1/3)',            intro: 'o_outpost1',  check: s => !!(s.planets.lunar_relay && s.planets.lunar_relay.stars >= 1), reward: { reg: 500, hel: 350, xeno: 8 } },
-  { id: 'outpost2',  chapter: 2, text: 'Conquer Tycho Xylar Foundry (2/3)',              intro: null,          check: s => !!(s.planets.lunar_pit && s.planets.lunar_pit.stars >= 1),     reward: { reg: 700, hel: 500, xeno: 10 } },
-  { id: 'outpost3',  chapter: 2, text: "Destroy Krall's Listening Spire (3/3)",          intro: 'o_outpost3',  check: s => !!(s.planets.lunar_spire && s.planets.lunar_spire.stars >= 1), reward: { reg: 1100, hel: 850, xeno: 18 } }
+  { id: 'defend1',    chapter: 2, text: 'Survive your first Xylar Defense Wave',          intro: 'o_defend1',    check: s => ((s.defense && s.defense.wins) || 0) >= 1, reward: { reg: 350, hel: 220, xeno: 8 } },
+  { id: 'alientech',  chapter: 2, text: 'Research an Alien Tech upgrade in Research Lab', intro: 'o_alientech',  check: s => Object.values(s.alienTech || {}).some(v => v >= 1), reward: { reg: 400, hel: 300, xeno: 6 } },
+  { id: 'outpost1',   chapter: 2, text: 'Conquer Dark Side Relay Alpha (1/3)',            intro: 'o_outpost1',   check: s => conquered(s, 'lunar_relay'), reward: { reg: 500, hel: 350, xeno: 8 } },
+  { id: 'outpost2',   chapter: 2, text: 'Conquer Tycho Xylar Foundry (2/3)',              intro: null,           check: s => conquered(s, 'lunar_pit'),   reward: { reg: 700, hel: 500, xeno: 10 } },
+  { id: 'outpost3',   chapter: 2, text: "Destroy Krall's Listening Spire (3/3)",          intro: 'o_outpost3',   check: s => conquered(s, 'lunar_spire'), reward: { reg: 1100, hel: 850, xeno: 18 } },
+
+  // Chapter 3 — Act 2 Solar System
+  { id: 'hq3_port',   chapter: 3, text: 'Reach HQ Lv.3 & build Starport Launchpad',       intro: 'o_act2_start', check: s => getHqLvl(s) >= 3 && getStarportLvl(s) >= 1, reward: { reg: 900, hel: 700, xeno: 14 } },
+  { id: 'mars_conq',  chapter: 3, text: 'Conquer Mars: Red Dust Foundry',                 intro: null,           check: s => conquered(s, 'mars'),        reward: { reg: 1200, hel: 950, xeno: 16 } },
+  { id: 'solar_all',  chapter: 3, text: 'Conquer Europa, Titan & Ceres (4/4 Sol)',        intro: 'o_solar_push', check: s => ['mars', 'europa', 'titan', 'ceres'].every(id => conquered(s, id)), reward: { reg: 1800, hel: 1400, xeno: 28 } },
+
+  // Chapter 4 — Act 3 Deep Space & Universe
+  { id: 'jumpgate',   chapter: 4, text: 'Reach HQ Lv.4 & build the Quantum Jumpgate',     intro: 'o_jumpgate',   check: s => getHqLvl(s) >= 4 && hasJumpgate(s), reward: { reg: 2200, hel: 1800, xeno: 30 } },
+  { id: 'deep_three', chapter: 4, text: 'Conquer Kepler-186f, Obsidian & Valkyrie',       intro: 'o_deep_push',  check: s => ['kepler', 'obsidian', 'valkyrie'].every(id => conquered(s, id)), reward: { reg: 3200, hel: 2600, xeno: 45 } },
+  { id: 'citadel',    chapter: 4, text: 'Defeat the Xylar Homeworld Citadel (Boss)',      intro: 'o_citadel',    check: s => conquered(s, 'xylar_citadel'), reward: { reg: 5000, hel: 4500, xeno: 100 } }
 ];
 
 export function currentObjective() { return OBJECTIVES[state.story.objIdx] || null; }
@@ -138,12 +182,13 @@ export function claimObjective() {
   const o = currentObjective();
   if (!o || !o.check(state)) return false;
   addResources(o.reward);
-  addXP(40);
+  addXP(o.chapter >= 3 ? 80 : 40);
   state.story.objIdx++;
   emit('sfx', 'fanfare');
   const parts = Object.entries(o.reward).map(([k, v]) => `+${v}${k === 'reg' ? '⛏' : k === 'hel' ? '⚗' : '💠'}`);
   notify(`Objective complete! ${parts.join(' ')}`, 'var(--green)');
   if (o.id === 'outpost3') playDialogue('act1_complete');
+  if (o.id === 'citadel') playDialogue('citadel_victory');
   emit('changed');
   return true;
 }
@@ -172,7 +217,9 @@ const TIPS = [
   { text: 'An Engineering Bay adds another engineer drone, so you can build more at once.', when: s => countB(s, 'engbay') === 0 },
   { text: 'Alien relics are the only reliable source of Xeno-Cores early on. Dig them up.', when: s => s.obstacles.some(o => o.kind === 'relic') },
   { text: 'Upgraded buildings change appearance: scrap, then white modules, then alien-hybrid tech.', when: () => true },
-  { text: 'Walls block ground aliens during Defense Waves, while Laser & Railgun turrets shoot down Dropships!', when: s => countB(s, 'laser') > 0 }
+  { text: 'Walls block ground aliens during Defense Waves, while Laser & Railgun turrets shoot down Dropships!', when: s => countB(s, 'laser') > 0 },
+  { text: 'Conquered Solar System & Deep Space colonies send passive Alloy, Helium-3, and Xeno-Core tribute even while offline!', when: s => getHqLvl(s) >= 3 },
+  { text: 'Once the Quantum Jumpgate is built, test your army in endless Uncharted Sector Warp Raids for escalating Xeno-Cores!', when: s => hasJumpgate(s) }
 ];
 export function pickTip() {
   const ok = TIPS.filter(t => t.when(state));
@@ -216,6 +263,10 @@ on('buildingDone', b => {
   if (b.type === 'laser') playDialogue('krall2');
   if (b.type === 'hq' && b.level >= 2) playDialogue('hq2');
   if (b.type === 'heropad') playDialogue('heropad');
+  if ((b.type === 'hq' && b.level >= 3 && getStarportLvl(state) >= 1) || (b.type === 'starport' && getHqLvl(state) >= 3)) {
+    playDialogue('solar_unlocked');
+  }
+  if (b.type === 'jumpgate') playDialogue('jumpgate_online');
 });
 on('defenseFinished', def => {
   if (def.victory) {
@@ -227,6 +278,7 @@ on('defenseFinished', def => {
 });
 on('planetConquered', p => {
   if (p.id === 'lunar_relay') playDialogue('krall_outpost_fall');
+  if (p.id === 'xylar_citadel') playDialogue('citadel_victory');
 });
 
 // ---------------------------------------------------------------------------

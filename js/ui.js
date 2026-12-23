@@ -4,13 +4,13 @@
    Lighting toggle, dialogue box, toasts, ARIA tips / Krall comms, and
    Raid + Home-Base Defense Wave HUDs.
    ============================================================================ */
-import { BDEF, TROOPS, HERO_SUIT, ALIEN_TECH, PLANETS, DEPTS, OBSTACLES, RESOURCES, buildingLabel } from './config.js';
-import { state, session, on, saveGame, countB, getHqLvl, hasHeroPad, getHeroStats, getAlienTechLvl, getXenoYieldMult, totalArmy, getArmyUsed, getArmyCap, getStorageCaps, getPower, getPopCap, getBuilderStats, addXP } from './state.js';
+import { BDEF, TROOPS, HERO_SUIT, ALIEN_TECH, PLANETS, GALAXY_ACTS, DEPTS, OBSTACLES, RESOURCES, buildingLabel } from './config.js';
+import { state, session, on, saveGame, countB, getHqLvl, getStarportLvl, hasJumpgate, hasHeroPad, getHeroStats, getAlienTechLvl, getXenoYieldMult, totalArmy, getArmyUsed, getArmyCap, getStorageCaps, getPower, getPopCap, getBuilderStats, addXP, exportSaveJson, importSave } from './state.js';
 import { SFX } from './audio.js';
 import { zoomBy, recenterCamera } from './isoMath.js';
 import { scene } from './entities.js';
 import { startPlacing, startMoving, cancelPlacement, collectBuilding, collectAll, startUpgrade, upgradeInfo, rushBuild, rushCost, rushClear, startClear, placementBlocker, claimTribute, upgradeHeroSuit, researchAlienTech } from './city.js';
-import { startPlanetRaid, selectTroop, triggerOrbitalOverdrive, finishRaid, closeRaid, startDefenseWave, finishDefense, closeDefense } from './combat.js';
+import { startPlanetRaid, startWarpRaid, selectTroop, triggerOrbitalOverdrive, finishRaid, closeRaid, startDefenseWave, finishDefense, closeDefense } from './combat.js';
 import { SPEAKERS, DIALOGUES, LORE, OBJECTIVES, CHAPTERS, currentObjective, objectiveDone, claimObjective } from './story.js';
 import { drawPortrait } from './portraits.js';
 import { cloud, signInWithGoogle, signInWithEmail, signUpWithEmail, sendPasswordReset, signOutCloud, syncNow, resolveConflict } from './cloudSave.js';
@@ -18,6 +18,8 @@ import { cloud, signInWithGoogle, signInWithEmail, signUpWithEmail, sendPassword
 const $ = id => document.getElementById(id);
 let activeDept = 'civic';
 let activeLabTab = 'human'; // 'human' | 'alien'
+let activeGalaxyAct = 1;    // 1 (Moon) | 2 (Solar System) | 3 (Deep Space)
+let selectedWarpTier = 1;
 
 // ---------------------------------------------------------------------------
 // Toasts & modals
@@ -37,7 +39,11 @@ export function openModal(id) {
   if (id === 'modal-army') renderArmyModal();
   if (id === 'modal-hero') renderHeroModal();
   if (id === 'modal-lab') renderLabModal();
-  if (id === 'modal-galaxy') renderGalaxyModal();
+  if (id === 'modal-galaxy') {
+    const maxWarp = Math.max(1, ((state.warp && state.warp.highest) || 0) + 1);
+    if (selectedWarpTier < 1 || selectedWarpTier > maxWarp) selectedWarpTier = maxWarp;
+    renderGalaxyModal();
+  }
   if (id === 'modal-logs') { renderLogs(); $('btn-logs').classList.remove('new'); }
   if (id === 'modal-account') renderAccountModal();
 }
@@ -75,7 +81,7 @@ export function updateHUD() {
   const eng = getBuilderStats(state);
   $('ui-eng').textContent = `${eng.free}/${eng.total}`;
   $('ui-army').textContent = `${getArmyUsed(state)}/${getArmyCap(state)}`;
-  $('badge-tribute').style.display = (state.tributeReg >= 10 || state.tributeHel >= 10) ? 'block' : 'none';
+  $('badge-tribute').style.display = (state.tributeReg >= 10 || state.tributeHel >= 10 || (state.tributeXeno || 0) >= 1) ? 'block' : 'none';
 
   // Objective tracker
   const box = $('mission-box');
@@ -88,8 +94,9 @@ export function updateHUD() {
   box.style.display = 'block';
   const o = currentObjective();
   if (!o) {
-    $('m-tag').textContent = '📡 ACT 1 COMPLETE • MOON LIBERATED';
-    $('m-desc').textContent = 'Solar System & Quantum Jumpgate sectors await next!';
+    const hi = (state.warp && state.warp.highest) || 0;
+    $('m-tag').textContent = '🏆 CAMPAIGN COMPLETE • ENDLESS WARP MASTERY';
+    $('m-desc').textContent = hi > 0 ? `Archon Krall defeated • Highest Warp Tier: T${hi}` : 'Archon Krall defeated! Launch Uncharted Sector Warp Raids in Act 3!';
     $('m-rew').textContent = ''; $('btn-claim-m').style.display = 'none'; box.classList.remove('done');
   } else {
     const done = objectiveDone(), ch = CHAPTERS.find(c => c.id === o.chapter);
@@ -127,6 +134,7 @@ export function updateHUD() {
 function costsHtml(d) {
   return `${d.costReg ? `<span style="color:var(--gold)">⛏ ${d.costReg}</span>` : ''}
     ${d.costHel ? `<span style="color:var(--helium)">⚗ ${d.costHel}</span>` : ''}
+    ${d.costXeno ? `<span style="color:var(--xeno)">💠 ${d.costXeno}</span>` : ''}
     ${d.pwrUse ? `<span style="color:var(--green)">⚡ -${d.pwrUse}</span>` : ''}
     ${d.pwrGen ? `<span style="color:var(--green)">⚡ +${d.pwrGen}</span>` : ''}
     ${d.time ? `<span style="color:var(--muted)">⏱ ${d.time}s</span>` : ''}`;
@@ -305,27 +313,129 @@ function renderLabModal() {
 
 function renderGalaxyModal() {
   const banner = $('tribute-banner');
-  if (state.tributeReg >= 5 || state.tributeHel >= 5) {
+  const tr = Math.floor(state.tributeReg || 0), th = Math.floor(state.tributeHel || 0), tx = Math.floor(state.tributeXeno || 0);
+  if (tr >= 5 || th >= 5 || tx >= 1) {
     banner.style.display = 'flex';
-    $('tribute-text').textContent = `Galactic Tribute Ready: +${Math.floor(state.tributeReg)}⛏  +${Math.floor(state.tributeHel)}⚗`;
+    $('tribute-text').textContent = `Galactic Tribute Ready: +${tr}⛏  +${th}⚗${tx > 0 ? `  +${tx}💠` : ''}`;
   } else banner.style.display = 'none';
-  const grid = $('galaxy-cards'); grid.innerHTML = '';
-  const hasPort = countB(state, 'starport') > 0, hq = getHqLvl(state);
+
+  const hq = getHqLvl(state);
+  const spLvl = getStarportLvl(state);
+  const gateBuilt = hasJumpgate(state);
   const xenoMult = getXenoYieldMult(state);
-  PLANETS.forEach(p => {
+  const citadelWon = !!(state.planets.xylar_citadel && state.planets.xylar_citadel.stars >= 1);
+
+  // 3-Act tabs
+  const tabs = $('galaxy-tabs'); tabs.innerHTML = '';
+  GALAXY_ACTS.forEach(a => {
+    const actPlanets = PLANETS.filter(p => p.act === a.id);
+    const doneCnt = actPlanets.filter(p => state.planets[p.id] && state.planets[p.id].stars >= 1).length;
+    const btn = document.createElement('button');
+    btn.className = `tab-btn ${activeGalaxyAct === a.id ? 'active' : ''}`;
+    btn.dataset.act = String(a.id);
+    btn.textContent = `${a.name} (${doneCnt}/${actPlanets.length})`;
+    btn.onclick = () => { activeGalaxyAct = a.id; SFX.click(); renderGalaxyModal(); };
+    tabs.appendChild(btn);
+  });
+
+  // Act status banner (plus Victory Debrief Banner once Xylar Homeworld Citadel is defeated!)
+  const curAct = GALAXY_ACTS.find(a => a.id === activeGalaxyAct) || GALAXY_ACTS[0];
+  const actUnlocked = activeGalaxyAct === 1 || (activeGalaxyAct === 2 && hq >= 3 && spLvl >= 1) || (activeGalaxyAct === 3 && hq >= 4 && gateBuilt);
+  const actBanner = $('galaxy-act-banner');
+  actBanner.innerHTML = `
+    ${citadelWon ? `<div class="victory-debrief">🏆 <strong>CAMPAIGN VICTORY DEBRIEF</strong> — Archon Krall &amp; the Xylar Homeworld Citadel have fallen! Endless Warp Mastery is unlocked.</div>` : ''}
+    <div class="atlas-banner ${actUnlocked ? 'unlocked' : 'locked'}">
+      <div>
+        <div style="font-weight:900; font-size:13px; color:#fff;">${curAct.name} <span class="atlas-pill">${curAct.badge}</span></div>
+        <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${curAct.desc}</div>
+      </div>
+      <span style="font-size:11px; font-weight:800; color:${actUnlocked ? 'var(--green)' : 'var(--gold)'};">
+        ${actUnlocked ? '✅ SECTOR ONLINE' : activeGalaxyAct === 2 ? '🔒 Need HQ Lv.3 + Starport' : '🔒 Need HQ Lv.4 + Quantum Jumpgate'}
+      </span>
+    </div>`;
+
+  // Act 3: Endless "Uncharted Sector" Procedural Warp Raid Card
+  const warpWrap = $('warp-sector-card');
+  if (activeGalaxyAct === 3) {
+    const highest = (state.warp && state.warp.highest) || 0;
+    const clears = (state.warp && state.warp.clears) || 0;
+    const maxSelectable = highest + 1;
+    selectedWarpTier = Math.max(1, Math.min(maxSelectable, selectedWarpTier || maxSelectable));
+    const estXeno = Math.round((14 + selectedWarpTier * 6) * xenoMult);
+    const estReg = 1600 + selectedWarpTier * 620;
+    const estHel = 1300 + selectedWarpTier * 500;
+    const canWarp = hq >= 4 && gateBuilt;
+
+    warpWrap.style.display = 'block';
+    warpWrap.innerHTML = `
+      <div class="warp-card">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+          <div>
+            <div style="font-size:11px; font-weight:900; color:var(--xeno); letter-spacing:0.7px; text-transform:uppercase;">🌀 ENDLESS PROCEDURAL ENDGAME</div>
+            <div style="font-size:16px; font-weight:900; color:#fff; margin-top:2px;">Uncharted Sector Warp Raid</div>
+            <div style="font-size:11.5px; color:#cbd5e1; margin-top:2px;">Generates a fresh randomized alien base &amp; biome with scaling difficulty and escalating Xeno-Core rewards.</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:11px; color:var(--muted);">Highest Warp Tier</div>
+            <div style="font-size:18px; font-weight:900; color:var(--gold);" id="warp-highest-val">${highest > 0 ? `Tier ${highest}` : 'Uncharted'}</div>
+            <div style="font-size:10.5px; color:var(--xeno);">${clears} Warp Clear${clears === 1 ? '' : 's'}</div>
+          </div>
+        </div>
+        <div class="warp-controls">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button class="btn btn-sm" id="btn-warp-prev" ${selectedWarpTier <= 1 ? 'disabled' : ''}>◀</button>
+            <span style="font-size:12.5px; font-weight:900; color:#fff; min-width:86px; text-align:center;">Warp Tier ${selectedWarpTier}</span>
+            <button class="btn btn-sm" id="btn-warp-next" ${selectedWarpTier >= maxSelectable ? 'disabled' : ''}>▶</button>
+          </div>
+          <div style="font-size:11.5px; color:#cbd5e1;">
+            Est. Rewards: <strong style="color:var(--xeno)">+${estXeno}💠</strong> • <strong style="color:var(--gold)">${estReg}⛏</strong> • <strong style="color:var(--helium)">${estHel}⚗</strong>
+          </div>
+          <button class="btn btn-sm btn-purple" id="btn-launch-warp" ${canWarp ? '' : 'disabled'}>
+            ${!gateBuilt ? '🔒 Build Quantum Jumpgate' : hq < 4 ? '🔒 Need HQ Lv.4' : `🌀 WARP TO TIER ${selectedWarpTier}`}
+          </button>
+        </div>
+      </div>`;
+    const prevB = warpWrap.querySelector('#btn-warp-prev');
+    const nextB = warpWrap.querySelector('#btn-warp-next');
+    if (prevB) prevB.onclick = () => { selectedWarpTier = Math.max(1, selectedWarpTier - 1); SFX.click(); renderGalaxyModal(); };
+    if (nextB) nextB.onclick = () => { selectedWarpTier = Math.min(maxSelectable, selectedWarpTier + 1); SFX.click(); renderGalaxyModal(); };
+    warpWrap.querySelector('#btn-launch-warp').onclick = () => {
+      if (totalArmy(state) === 0 && !hasHeroPad(state)) return toast('Train troops in your Space Barracks or build a Hero Pad first!', 'var(--danger)');
+      closeModal('modal-galaxy');
+      startWarpRaid(selectedWarpTier);
+    };
+  } else {
+    warpWrap.style.display = 'none';
+  }
+
+  // Planet cards for the selected Act
+  const grid = $('galaxy-cards'); grid.innerHTML = '';
+  PLANETS.filter(p => p.act === activeGalaxyAct).forEach(p => {
     const rec = state.planets[p.id] || { stars: 0 };
-    const needPort = !p.lunar && !hasPort;
-    const locked = needPort || hq < p.reqHq;
+    const needPort = (p.reqStarport || 0) > spLvl;
+    const needGate = !!p.reqJumpgate && !gateBuilt;
+    const needHq = hq < p.reqHq;
+    const locked = needPort || needGate || needHq;
     const xenoRew = Math.round((p.xeno || 0) * xenoMult);
     const starsHtml = [1, 2, 3].map(i => `<span class="${rec.stars >= i ? 'lit' : ''}">★</span>`).join('');
-    const card = document.createElement('div'); card.className = `planet-card ${rec.stars >= 1 ? 'conquered' : ''}`;
+    const tribParts = [`+${p.tribReg}⛏`, `+${p.tribHel}⚗`];
+    if (p.tribXeno) tribParts.push(`+${p.tribXeno}💠`);
+
+    const lockText = needGate ? 'Build Quantum Jumpgate' : needPort ? 'Build Starport First' : needHq ? `Need HQ Lv.${p.reqHq}` : '';
+    const ctaText = lockText || (p.boss ? '💀 ASSAULT CITADEL' : p.lunar ? '⚔️ RAID LUNAR OUTPOST' : p.act === 3 ? '🌀 WARP & RAID SECTOR' : '🚀 RAID PLANET');
+
+    const card = document.createElement('div');
+    card.className = `planet-card ${rec.stars >= 1 ? 'conquered' : ''} ${p.boss ? 'boss-card' : ''}`;
     card.innerHTML = `
       <div style="display:flex; align-items:center; gap:10px;"><div class="p-orb" style="background:${p.orb}"></div>
-      <div><div style="font-weight:900; font-size:14px; color:#fff;">${p.name}</div><div style="font-size:11px; color:var(--gold); font-weight:700;">${p.tier}</div></div></div>
+      <div><div style="font-weight:900; font-size:14px; color:#fff;">${p.name}</div><div style="font-size:11px; color:${p.boss ? 'var(--danger)' : 'var(--gold)'}; font-weight:700;">${p.tier}</div></div></div>
+      ${p.hazard ? `<div style="font-size:10.5px; color:var(--gem); font-weight:700;">🌍 ${p.hazard}</div>` : ''}
       <div style="display:flex; justify-content:space-between; align-items:center;"><div class="stars" style="font-size:16px;">${starsHtml}</div>
       <span style="font-size:11px; color:var(--muted);">Loot: ${p.lootReg}⛏ / ${p.lootHel}⚗</span></div>
-      <div style="font-size:11px; color:${rec.stars >= 1 ? 'var(--green)' : 'var(--muted)'};">${rec.stars >= 1 ? '✅ Conquered Outpost (sending tribute)' : `First Conquest: +${xenoRew}💠 + passive tribute`}</div>
-      <button class="btn btn-sm btn-danger" style="width:100%; justify-content:center;" ${locked ? 'disabled' : ''}>${needPort ? 'Build Starport First' : hq < p.reqHq ? `Need HQ Lv.${p.reqHq}` : p.lunar ? '⚔️ RAID LUNAR OUTPOST' : '🚀 RAID PLANET'}</button>`;
+      <div style="font-size:11px; color:${rec.stars >= 1 ? 'var(--green)' : 'var(--muted)'};">
+        ${rec.stars >= 1 ? `✅ Colony Active (${tribParts.join(' ')}/m)` : `First Conquest: +${xenoRew}💠 • Tribute ${tribParts.join(' ')}/m`}
+      </div>
+      <button class="btn btn-sm ${p.boss ? 'btn-purple' : 'btn-danger'}" style="width:100%; justify-content:center;" ${locked ? 'disabled' : ''}>${ctaText}</button>`;
     card.querySelector('button').onclick = () => {
       if (totalArmy(state) === 0 && !hasHeroPad(state)) return toast('Train troops in your Space Barracks or build a Hero Pad first!', 'var(--danger)');
       closeModal('modal-galaxy'); startPlanetRaid(p);
@@ -347,7 +457,7 @@ function renderLogs() {
 }
 
 // ---------------------------------------------------------------------------
-// Account & Cloud Sync Modal (Guest, Google, Email/Password, Conflict Choice)
+// Account, Cloud Sync & Manual JSON Save Export/Import Modal
 // ---------------------------------------------------------------------------
 function fmtTime(ms) {
   if (!ms) return 'Never';
@@ -381,6 +491,67 @@ export function syncCloudBadges() {
   if ($('modal-account') && $('modal-account').classList.contains('open')) {
     renderAccountModal();
   }
+}
+
+function appendManualBackupSection(body) {
+  const wrap = document.createElement('div');
+  wrap.className = 'backup-section';
+  wrap.innerHTML = `
+    <div class="auth-divider"><span>MANUAL SAVE BACKUP (JSON)</span></div>
+    <div style="font-size:11.5px; color:var(--muted);">Export your colony as JSON (or paste a JSON / LCSAVE code to restore).</div>
+    <textarea id="save-json-box" class="auth-input save-textarea" rows="3" placeholder="Click Export JSON or paste a Lunar Clash save JSON / LCSAVE code here..."></textarea>
+    <div id="backup-msg"></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm btn-cyan" id="btn-export-json" style="flex:1; justify-content:center;">📋 Export JSON</button>
+      <button type="button" class="btn btn-sm btn-green" id="btn-import-json" style="flex:1; justify-content:center;">📥 Import Save</button>
+      <button type="button" class="btn btn-sm" id="btn-download-json" title="Download backup .json file">⬇️</button>
+    </div>`;
+  body.appendChild(wrap);
+
+  const box = wrap.querySelector('#save-json-box');
+  const msgEl = wrap.querySelector('#backup-msg');
+  const showBackupMsg = (text, ok) => {
+    msgEl.className = `auth-msg ${ok ? 'ok' : 'err'}`;
+    msgEl.textContent = text;
+  };
+
+  wrap.querySelector('#btn-export-json').onclick = async () => {
+    const json = exportSaveJson();
+    box.value = json;
+    box.focus(); box.select();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(json);
+      showBackupMsg('Save JSON exported & copied to clipboard!', true);
+    } catch (_) {
+      showBackupMsg('Save JSON generated below — copy and store it safely.', true);
+    }
+    SFX.click();
+  };
+
+  wrap.querySelector('#btn-import-json').onclick = async () => {
+    const res = importSave(box.value);
+    if (!res.ok) {
+      SFX.error();
+      showBackupMsg(res.error, false);
+      return;
+    }
+    SFX.upgrade();
+    if (cloud.user && cloud.ready && !cloud.offline) syncNow(true).catch(() => {});
+    renderAccountModal('Colony save imported & restored!', 'ok');
+    toast('📥 Colony save imported cleanly!', 'var(--green)');
+  };
+
+  wrap.querySelector('#btn-download-json').onclick = () => {
+    const json = exportSaveJson();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `lunar-clash-save-hq${getHqLvl(state)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showBackupMsg('Downloaded backup .json file.', true);
+    SFX.click();
+  };
 }
 
 function renderAccountModal(msg = '', msgType = '') {
@@ -453,6 +624,7 @@ function renderAccountModal(msg = '', msgType = '') {
       await signOutCloud();
       renderAccountModal();
     };
+    appendManualBackupSection(body);
     return;
   }
 
@@ -503,6 +675,7 @@ function renderAccountModal(msg = '', msgType = '') {
     const res = await sendPasswordReset(emailEl.value);
     renderAccountModal(res.ok ? 'Password reset email sent! Check your inbox.' : res.error, res.ok ? 'ok' : 'err');
   };
+  appendManualBackupSection(body);
 }
 
 // ---------------------------------------------------------------------------
@@ -559,7 +732,8 @@ export function showActionBar() {
     if (b.type === 'barracks' || b.type === 'camp') defs.push({ label: '🪖 Train Troops', cls: 'btn-purple', fn: () => openModal('modal-army') });
     if (b.type === 'heropad') defs.push({ label: `🦾 Exo-Suit (Lv.${getHeroStats(state).lvl})`, cls: 'btn-gold', fn: () => openModal('modal-hero') });
     if (b.type === 'lab') defs.push({ label: '🔬 Research Lab', cls: 'btn-cyan', fn: () => openModal('modal-lab') });
-    if (b.type === 'starport') defs.push({ label: '🌌 Galaxy Map', cls: 'btn-gold', fn: () => openModal('modal-galaxy') });
+    if (b.type === 'starport') defs.push({ label: '🌌 Galactic Atlas', cls: 'btn-gold', fn: () => { activeGalaxyAct = getHqLvl(state) >= 3 ? 2 : 1; openModal('modal-galaxy'); } });
+    if (b.type === 'jumpgate') defs.push({ label: '🌀 Deep Space & Warp', cls: 'btn-purple', fn: () => { activeGalaxyAct = 3; openModal('modal-galaxy'); } });
     const u = upgradeInfo(b);
     if (u) defs.push({
       label: u.needHq ? `Need HQ Lv.${b.level + 1}` : `${wreck ? '🔧 Repair' : '⬆️ Upgrade'} (${u.reg}⛏ ${u.hel}⚗)`,
@@ -795,11 +969,24 @@ export function initUI() {
   on('raidUpdated', updateRaidHUD);
   on('raidFinished', (raid, firstConq) => {
     const p = raid.planet;
-    $('res-title').textContent = raid.stars >= 1 ? '🏆 PLANETARY VICTORY!' : '💥 RAID ENDED';
+    const isCitadelWin = p.id === 'xylar_citadel' && raid.stars >= 1;
+    $('res-title').textContent = isCitadelWin
+      ? '👑 XYLAR CITADEL DEFEATED!'
+      : p.isWarp
+        ? (raid.stars >= 1 ? `🌀 WARP TIER ${p.warpTier} CLEARED!` : `🌀 WARP TIER ${p.warpTier} ENDED`)
+        : (raid.stars >= 1 ? '🏆 PLANETARY VICTORY!' : '💥 RAID ENDED');
     $('res-stars').innerHTML = [1, 2, 3].map(i => `<span class="${raid.stars >= i ? 'lit' : ''}">★</span>`).join('');
     $('res-sub').textContent = `${p.name} — ${raid.pct || 0}% destroyed`;
-    $('res-det').innerHTML = `Loot: <strong style="color:var(--gold)">+${raid.lootReg} Regolith</strong> &amp; <strong style="color:var(--helium)">+${raid.lootHel} Helium-3</strong><br>
-      ${firstConq ? `<span style="color:var(--green); font-weight:800;">🌟 CONQUERED! +${raid.xenoAward || p.xeno}💠 Xeno-Cores &amp; passive tribute unlocked!</span>` : ''}`;
+
+    let extra = '';
+    if (p.isWarp && raid.stars >= 1) {
+      extra = `<div style="margin-top:6px; color:var(--xeno); font-weight:800;">💠 Warp Salvage: +${raid.xenoAward || 0} Xeno-Cores${raid.warpNewBest ? `<br><span style="color:var(--gold)">🌟 NEW HIGHEST WARP TIER: TIER ${p.warpTier}!</span>` : ''}</div>`;
+    } else if (isCitadelWin) {
+      extra = `<div class="victory-debrief" style="margin-top:8px; text-align:left;">🏆 <strong>CAMPAIGN VICTORY DEBRIEF</strong><br>Archon Krall's flagship Citadel has fallen! +${raid.xenoAward || p.xeno}💠 Xeno-Cores earned &amp; <strong>Endless Warp Mastery</strong> unlocked!</div>`;
+    } else if (firstConq) {
+      extra = `<div style="margin-top:6px; color:var(--green); font-weight:800;">🌟 CONQUERED! +${raid.xenoAward || p.xeno}💠 Xeno-Cores &amp; permanent colony tribute unlocked!</div>`;
+    }
+    $('res-det').innerHTML = `Loot: <strong style="color:var(--gold)">+${raid.lootReg} Regolith</strong> &amp; <strong style="color:var(--helium)">+${raid.lootHel} Helium-3</strong>${extra}`;
     $('modal-result').classList.add('open');
   });
   on('raidClosed', () => {
