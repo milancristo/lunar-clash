@@ -58,10 +58,33 @@ function seedAmbient() {
 }
 
 // ---------------------------------------------------------------------------
-// FX: particles, smoke, floating text, projectiles, expanding shockwave rings
+// FX: particles, smoke, pooled floating numbers, projectiles, rings, shake, bounce
 // ---------------------------------------------------------------------------
-export const fx = { particles: [], smoke: [], floaters: [], projectiles: [], rings: [] };
 const MAX_PARTICLES = 700;
+const MAX_FLOATERS = 80;
+const floaterPool = Array.from({ length: MAX_FLOATERS }, () => ({
+  active: false, x: 0, y: 0, vx: 0, vy: 0, text: '', col: '#fff', life: 0, max: 1, crit: false
+}));
+let floaterCursor = 0;
+
+export const shake = { intensity: 0, ox: 0, oy: 0 };
+const bounces = new Map(); // buildingId -> { t, dur, amp }
+
+export const fx = { particles: [], smoke: [], floaters: floaterPool, projectiles: [], rings: [], shake, bounces };
+
+function reducedMotion() { return !!(state.settings && state.settings.reducedMotion); }
+
+/** Add subtle damped camera shake (respects Reduced Motion setting). */
+export function addShake(amount = 3.5) {
+  if (reducedMotion()) return;
+  shake.intensity = Math.min(12, Math.max(shake.intensity, amount) + amount * 0.25);
+}
+
+/** Trigger an elastic squash-and-stretch bounce on a building (placement, collect, upgrade). */
+export function popBuilding(id, amp = 1.0) {
+  if (reducedMotion() || id == null) return;
+  bounces.set(id, { t: 0, dur: 0.42, amp });
+}
 
 export function burst(gx, gy, col = '#fbbf24', n = 14) {
   const p = gridToIso(gx, gy);
@@ -83,9 +106,23 @@ export function smokePuff(gx, gy, z = 20, scale = 1, col = '90,98,110') {
   if (fx.smoke.length > 260) return;
   fx.smoke.push({ x: p.x + (Math.random() - 0.5) * 8, y: p.y - z, vx: (Math.random() - 0.3) * 8, vy: -14 - Math.random() * 12, r: (4 + Math.random() * 4) * scale, life: 2.2 + Math.random() * 1.2, max: 3.2, col });
 }
-export function floater(gx, gy, text, col = '#fff') {
+/** Spawn a pooled floating damage or loot number (zero per-hit GC). */
+export function floater(gx, gy, text, col = '#fff', opts = null) {
   const p = gridToIso(gx, gy);
-  fx.floaters.push({ x: p.x, y: p.y - 24, text, col, life: 1.35, max: 1.35 });
+  const slot = floaterPool[floaterCursor];
+  floaterCursor = (floaterCursor + 1) % MAX_FLOATERS;
+  const crit = !!(opts && opts.crit);
+  const dur = (opts && opts.dur) || (crit ? 1.35 : 1.15);
+  slot.active = true;
+  slot.x = p.x + (Math.random() - 0.5) * 14;
+  slot.y = p.y - (opts && opts.z ? opts.z : 26);
+  slot.vx = (Math.random() - 0.5) * 14;
+  slot.vy = crit ? -42 : -30;
+  slot.text = text;
+  slot.col = col;
+  slot.life = dur;
+  slot.max = dur;
+  slot.crit = crit;
 }
 export function addProjectile(pr) { fx.projectiles.push(pr); }
 /** Isometric radial shockwave ring (used for Orbital Overdrive & major upgrades). */
@@ -95,6 +132,24 @@ export function addRing(gx, gy, maxRadiusTiles = 5.5, col = '#2dd4bf', dur = 0.8
 
 let wreckT = 0, dmgT = 0;
 export function updateFx(dt) {
+  // Damped micro screen shake
+  if (shake.intensity > 0.05 && !reducedMotion()) {
+    shake.intensity *= Math.exp(-14 * dt);
+    const a = Math.random() * Math.PI * 2;
+    shake.ox = Math.cos(a) * shake.intensity;
+    shake.oy = Math.sin(a) * shake.intensity;
+  } else {
+    shake.intensity = 0; shake.ox = 0; shake.oy = 0;
+  }
+
+  // Advance elastic building bounce timers
+  if (bounces.size > 0) {
+    bounces.forEach((b, id) => {
+      b.t += dt;
+      if (b.t >= b.dur) bounces.delete(id);
+    });
+  }
+
   for (let i = fx.projectiles.length - 1; i >= 0; i--) {
     const p = fx.projectiles[i]; p.t += dt / p.dur;
     if (p.t >= 1) { if (p.onHit) p.onHit(); fx.projectiles.splice(i, 1); }
@@ -113,9 +168,14 @@ export function updateFx(dt) {
     const p = fx.smoke[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 4.2; p.life -= dt;
     if (p.life <= 0) fx.smoke.splice(i, 1);
   }
-  for (let i = fx.floaters.length - 1; i >= 0; i--) {
-    const f = fx.floaters[i]; f.y -= 26 * dt; f.life -= dt;
-    if (f.life <= 0) fx.floaters.splice(i, 1);
+  for (let i = 0; i < MAX_FLOATERS; i++) {
+    const f = floaterPool[i];
+    if (!f.active) continue;
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    f.vy *= Math.exp(-1.8 * dt);
+    f.life -= dt;
+    if (f.life <= 0) f.active = false;
   }
 
   // Emitters: the smoking Lv.1 crashed ship and badly damaged buildings.
@@ -539,22 +599,25 @@ function turret(c, kind) {
   }
   const aim = b.aim !== undefined ? b.aim : Math.sin(t * 0.7 + b.id) * 1.2;
   const len = kind === 'railgun' ? 30 : kind === 'mortar' ? 15 : 21;
-  const hy = cy - 25 - b.level * 1.4, ex = cx + Math.cos(aim) * len, ey = hy + Math.sin(aim) * len * 0.5 - (kind === 'mortar' ? 10 : 0);
+  const kick = (b.recoil || 0) * (kind === 'railgun' ? 8.5 : kind === 'mortar' ? 6.5 : 4.5);
+  const bx = cx - Math.cos(aim) * kick;
+  const hy = cy - 25 - b.level * 1.4 - Math.sin(aim) * kick * 0.5;
+  const ex = bx + Math.cos(aim) * len, ey = hy + Math.sin(aim) * len * 0.5 - (kind === 'mortar' ? 10 : 0);
   ctx.lineCap = 'round';
   if (b.level >= 3 && kind === 'laser') {
     // Twin barrels at Lv 3+
-    line(cx - 2.5, hy - 2, ex - 2.5, ey - 2, pal.dark, 4); line(cx + 2.5, hy + 2, ex + 2.5, ey + 2, pal.dark, 4);
-    line(cx - 2.5, hy - 2, ex - 2.5, ey - 2, tier === 3 ? pal.accent : '#e2e8f0', 2);
-    line(cx + 2.5, hy + 2, ex + 2.5, ey + 2, tier === 3 ? pal.accent : '#e2e8f0', 2);
+    line(bx - 2.5, hy - 2, ex - 2.5, ey - 2, pal.dark, 4); line(bx + 2.5, hy + 2, ex + 2.5, ey + 2, pal.dark, 4);
+    line(bx - 2.5, hy - 2, ex - 2.5, ey - 2, tier === 3 ? pal.accent : '#e2e8f0', 2);
+    line(bx + 2.5, hy + 2, ex + 2.5, ey + 2, tier === 3 ? pal.accent : '#e2e8f0', 2);
   } else {
-    line(cx, hy, ex, ey, pal.dark, kind === 'mortar' ? 9.5 : 5.5);
-    line(cx, hy, ex, ey, tier === 1 ? '#78716c' : tier === 2 ? '#e2e8f0' : pal.accent, kind === 'mortar' ? 5.5 : 2.8);
-    if (kind === 'railgun') line(cx, hy - 4, ex, ey - 4, col, 2.2);
+    line(bx, hy, ex, ey, pal.dark, kind === 'mortar' ? 9.5 : 5.5);
+    line(bx, hy, ex, ey, tier === 1 ? '#78716c' : tier === 2 ? '#e2e8f0' : pal.accent, kind === 'mortar' ? 5.5 : 2.8);
+    if (kind === 'railgun') line(bx, hy - 4, ex, ey - 4, col, 2.2);
   }
   ctx.lineCap = 'butt';
-  glowDot(ex, ey, (5.5 + (b.flash > 0 ? 6 : 0)) * glowBoost, col, tier === 3 || eclipse ? 1 : 0.75);
-  ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, hy, 4.2, 0, 7); ctx.fill();
-  if (b.level >= 5) glowDot(cx, hy, 11 * glowBoost, col, 0.55);
+  glowDot(ex, ey, (5.5 + (b.flash > 0 ? 7 : 0)) * glowBoost, col, tier === 3 || eclipse ? 1 : 0.75);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.arc(bx, hy, 4.2, 0, 7); ctx.fill();
+  if (b.level >= 5) glowDot(bx, hy, 11 * glowBoost, col, 0.55);
 }
 ART.laser = c => turret(c, 'laser');
 ART.mortar = c => turret(c, 'mortar');
@@ -713,8 +776,27 @@ function drawBuilding(b, t, all, eclipse) {
   } else if (isSel) isoPoly(b.gx, b.gy, s, s, 'rgba(56,189,248,0.22)', '#38bdf8', 2);
 
   const renderBody = () => {
-    if (sprite) drawBuildingSprite(b, s, sprite, eclipse);
-    else (ART[b.type] || ART.hq)(c, all);
+    const bounce = bounces.get(b.id);
+    if (bounce && !reducedMotion()) {
+      const p = bounce.t / bounce.dur;
+      const wave = Math.sin(p * Math.PI * 2.5) * Math.exp(-p * 5.2) * bounce.amp;
+      const sx = 1 + wave * 0.22;
+      const sy = 1 - wave * 0.18;
+      ctx.save();
+      ctx.translate(center.x, center.y);
+      ctx.scale(sx, sy);
+      ctx.translate(-center.x, -center.y);
+      if (sprite) drawBuildingSprite(b, s, sprite, eclipse);
+      else (ART[b.type] || ART.hq)(c, all);
+      ctx.restore();
+    } else {
+      if (sprite) drawBuildingSprite(b, s, sprite, eclipse);
+      else (ART[b.type] || ART.hq)(c, all);
+    }
+    if (b.hitFlash > 0) {
+      isoPoly(b.gx, b.gy, s, s, 'rgba(255,255,255,0.48)', 'rgba(255,255,255,0.9)', 2);
+      glowDot(center.x, center.y - 16, s * 15, 'rgba(255,255,255,0.75)');
+    }
   };
 
   if (underConstruction) {
@@ -948,6 +1030,12 @@ export function drawHumanoid(gx, gy, o) {
     ctx.beginPath(); ctx.arc(p.x, y - 9 * s, 9.5 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
 
+  // 70ms white hit-flash on damage
+  if (o.hitFlash && o.hitFlash > 0) {
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.arc(p.x, y - 9 * s, 8.5 * s, 0, Math.PI * 2); ctx.fill();
+  }
+
   // HP + Shield bar in combat
   if ((o.hpPct !== undefined && o.hpPct !== null && o.hpPct < 1) || (o.shieldPct && o.shieldPct > 0) || kind === 'commander' && o.hpPct !== undefined && o.hpPct !== null) {
     const bw = kind === 'commander' ? 26 : 20;
@@ -1040,6 +1128,12 @@ function drawAlienUnit(a, t) {
     ctx.fillStyle = '#f0abfc'; ctx.beginPath(); ctx.arc(p.x, y - 1, 3.6, 0, 7); ctx.fill();
     glowDot(p.x - 18, y + 4, 5, '#2dd4bf', 0.9);
     glowDot(p.x + 18, y + 4, 5, '#2dd4bf', 0.9);
+  }
+
+  if (a.hitFlash > 0) {
+    const fy = a.type === 'dropship' ? p.y - 28 : a.type === 'hovertank' ? p.y - 10 : p.y - 9;
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.arc(p.x, fy, a.type === 'hovertank' || a.type === 'dropship' ? 14 : 8.5, 0, Math.PI * 2); ctx.fill();
   }
 
   // Alien HP bar
@@ -1305,7 +1399,7 @@ export function render(now, scene) {
   drawBackdrop(t, eclipse);
 
   ctx.save();
-  ctx.translate(view.w / 2, view.h / 2); ctx.scale(cam.zoom, cam.zoom); ctx.translate(-cam.x, -cam.y);
+  ctx.translate(view.w / 2 + shake.ox, view.h / 2 + shake.oy); ctx.scale(cam.zoom, cam.zoom); ctx.translate(-cam.x, -cam.y);
 
   // --- Layer 1: terrain, decals, borders, range ring ---
   drawGround(raid ? raid.planet : null, eclipse, t);
@@ -1371,7 +1465,7 @@ export function render(now, scene) {
         depth: h.gx + h.gy,
         fn: () => drawHumanoid(h.gx, h.gy, {
           col: h.col, phase: h.phase, scale: 1.42, hpPct: h.hp / h.maxHp,
-          shieldPct: h.shieldMax > 0 ? h.shield / h.shieldMax : 0,
+          shieldPct: h.shieldMax > 0 ? h.shield / h.shieldMax : 0, hitFlash: h.hitFlash || 0,
           face: h.face, kind: 'commander', suitLvl: h.suitLvl || 1, overdrive: h.overdriveTimer > 0, t
         })
       });
@@ -1387,7 +1481,7 @@ export function render(now, scene) {
           col: u.col, phase: u.phase,
           scale: u.isHero ? 1.42 : u.type === 'titan' ? 1.5 : u.type === 'mech' ? 1.25 : 1,
           flying: u.flying, phaseWalk: !!u.phaseWalk, hpPct: u.hp / u.maxHp,
-          shieldPct: u.shieldMax > 0 ? u.shield / u.shieldMax : 0,
+          shieldPct: u.shieldMax > 0 ? u.shield / u.shieldMax : 0, hitFlash: u.hitFlash || 0,
           face: u.face, kind: u.isHero ? 'commander' : 'trooper',
           suitLvl: u.suitLvl || 1, overdrive: u.overdriveTimer > 0, t
         })
@@ -1420,13 +1514,23 @@ export function render(now, scene) {
   });
   ctx.globalAlpha = 1;
 
-  // --- Layer 5: floating text ---
-  ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-  fx.floaters.forEach(f => {
-    ctx.globalAlpha = Math.max(0, f.life / f.max);
-    ctx.fillStyle = '#000'; ctx.fillText(f.text, f.x + 1, f.y + 1);
-    ctx.fillStyle = f.col; ctx.fillText(f.text, f.x, f.y);
-  });
+  // --- Layer 5: pooled floating damage & loot numbers ---
+  ctx.textAlign = 'center';
+  for (let i = 0; i < MAX_FLOATERS; i++) {
+    const f = floaterPool[i];
+    if (!f.active) continue;
+    const prog = 1 - f.life / f.max;
+    const alpha = f.life < 0.35 ? Math.max(0, f.life / 0.35) : 1;
+    const pop = prog < 0.14 ? 0.75 + (prog / 0.14) * 0.45 : (f.crit ? 1.15 : 1.0);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(f.x, f.y);
+    ctx.scale(pop, pop);
+    ctx.font = f.crit ? '900 15px sans-serif' : '800 12.5px sans-serif';
+    ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillText(f.text, 1.2, 1.2);
+    ctx.fillStyle = f.col; ctx.fillText(f.text, 0, 0);
+    ctx.restore();
+  }
   ctx.globalAlpha = 1;
   ctx.restore();
 

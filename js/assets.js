@@ -56,7 +56,11 @@ export async function loadAssets() {
       for (const [key, raw] of Object.entries(group)) {
         const meta = normalizeEntry(raw);
         if (!meta) continue;
-        const url = /^https?:|^data:|^\.?\//.test(meta.file) ? meta.file : `${BASE_PATH}${meta.file}`;
+        const url = /^https?:|^data:|^\.?\//.test(meta.file)
+          ? meta.file
+          : meta.file.startsWith('assets/')
+            ? `./${meta.file}`
+            : `${BASE_PATH}${meta.file}`;
         tasks.push(
           preloadImage(url).then(img => {
             if (img && img.naturalWidth > 0) {

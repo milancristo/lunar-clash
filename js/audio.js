@@ -110,6 +110,12 @@ export const SFX = {
     this.tone(784, 'triangle', 0.18, 0.085, null, 0.22);
     this.tone(1046, 'sine', 0.32, 0.08, null, 0.34);
   },
+  starSlam(idx = 0) {
+    const base = [523, 659, 880][Math.min(2, Math.max(0, idx))];
+    this.tone(110, 'sine', 0.14, 0.08, 45);
+    this.tone(base, 'triangle', 0.22, 0.085, base * 1.25);
+    this.tone(base * 2, 'sine', 0.28, 0.055, null, 0.05);
+  },
 
   // --- Story cutscene ---
   emp()   { this.tone(1400, 'sawtooth', 1.4, 0.07, 60); this.noise(1.2, 0.05, 6000); },

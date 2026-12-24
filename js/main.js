@@ -5,7 +5,7 @@ import { PLANETS } from './config.js';
 import { state, session, on, emit, loadGame, saveGame, resetGame, getStorageCaps, applyOfflineProgress } from './state.js';
 import { SFX } from './audio.js';
 import { cam, view, bindInput, screenToGrid, recenterCamera } from './isoMath.js';
-import { initRenderer, render, updateFx } from './renderer.js';
+import { initRenderer, render, updateFx, fx } from './renderer.js';
 import { scene, updateEntities, resetEntities } from './entities.js';
 import { tickCity, tryPlaceAt, tapCity, cancelPlacement, selectNone } from './city.js';
 import { updateRaid, updateDefense, deployTroopAt } from './combat.js';
@@ -169,4 +169,4 @@ showTitle();
 requestAnimationFrame(tick);
 
 // Tiny debug/test hook (harmless in production; lets automated checks drive the game).
-window.__lunar = { state, session, scene, view, cam, cloud, assetsStatus, registerSprite };
+window.__lunar = { state, session, scene, view, cam, cloud, assetsStatus, registerSprite, fx };

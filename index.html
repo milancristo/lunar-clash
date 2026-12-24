@@ -49,6 +49,7 @@
     <button class="btn btn-sm" id="btn-zoom-out" title="Zoom Out">－</button>
     <button class="btn btn-sm" id="btn-recenter" title="Recenter Camera">⌖</button>
     <button class="btn btn-sm" id="btn-lighting" title="Orbital Lighting: Lunar Day / Earthshine Eclipse">☀️</button>
+    <button class="btn btn-sm" id="btn-motion" title="Motion Effects: Full (tap for Reduced Motion)">🎞️</button>
     <button class="btn btn-sm" id="btn-mute" title="Toggle Sound">🔊</button>
     <button class="btn btn-sm" id="btn-logs" title="Xylar Data Logs">📜</button>
     <button class="btn btn-sm" id="btn-leaderboard" title="Galactic Leaderboard &amp; PvP Rivals">🏆</button>
@@ -199,7 +200,8 @@
 </div></div>
 
 <!-- RAID RESULT -->
-<div class="modal-bg" id="modal-result"><div class="modal" style="max-width:460px;">
+<div class="modal-bg" id="modal-result"><div class="modal result-modal" style="max-width:460px;">
+  <div id="confetti-layer" aria-hidden="true"></div>
   <div class="modal-head"><span class="modal-title" id="res-title">Raid Report</span></div>
   <div class="modal-body" style="text-align:center; align-items:center;">
     <div class="stars" id="res-stars" style="font-size:38px;">★★★</div>

@@ -8,7 +8,7 @@
    ============================================================================ */
 import { GRID, BDEF, TROOPS, ALIEN_UNITS, WARP_BIOMES } from './config.js';
 import { state, session, emit, notify, addXP, addResources, hasHeroPad, getHeroStats, getAlienTechLvl, getXenoYieldMult } from './state.js';
-import { burst, floater, addProjectile, addRing } from './renderer.js';
+import { burst, floater, addProjectile, addRing, addShake } from './renderer.js';
 import { gridToIso } from './isoMath.js';
 import { addThreat } from './city.js';
 
@@ -16,17 +16,22 @@ const DEFENSE_TYPES = ['laser', 'mortar', 'railgun'];
 const RESOURCE_TYPES = ['hq', 'extractor', 'refinery', 'vault'];
 
 // ---------------------------------------------------------------------------
-// Shared helper: damage absorption through energy shields
+// Shared helper: damage absorption through energy shields + hit-flash + numbers
 // ---------------------------------------------------------------------------
-function damageUnit(u, dmg, onHeroDown = null) {
+function damageUnit(u, dmg, onHeroDown = null, crit = false) {
   if (u.hp <= 0) return;
-  let rem = dmg;
+  const dealt = Math.max(1, Math.round(dmg));
+  u.hitFlash = 0.075;
+  let rem = dealt;
+  let shieldHit = false;
   if (u.shield > 0) {
     const absorbed = Math.min(u.shield, rem);
     u.shield -= absorbed;
     rem -= absorbed;
+    shieldHit = true;
     if (u.shield <= 0) { u.shield = 0; u.shieldMax = 0; burst(u.gx, u.gy, '#2dd4bf', 6); }
   }
+  floater(u.gx, u.gy, crit ? `CRIT -${dealt}` : `-${dealt}`, crit ? '#fbbf24' : shieldHit && rem === 0 ? '#2dd4bf' : '#f8fafc', { crit, z: u.flying ? 34 : 20, dur: 0.85 });
   if (rem > 0) {
     u.hp -= rem;
     if (u.hp <= 0) {
@@ -46,7 +51,7 @@ export function generateUnchartedSector(rawTier = 1) {
   const tier = Math.max(1, Math.floor(rawTier || 1));
   const biome = WARP_BIOMES[Math.floor(Math.random() * WARP_BIOMES.length)];
   const code = `${SECTOR_PREFIXES[Math.floor(Math.random() * SECTOR_PREFIXES.length)]}-${100 + Math.floor(Math.random() * 899)}`;
-  const warpScale = 1 + (tier - 1) * 0.20;
+  const warpScale = 1 + 0.18 * (tier - 1);
   const bLvl = Math.min(5, 2 + Math.floor((tier + 1) / 2));
 
   // Track occupied tiles inside the combat zone [5..18] so structures never overlap
@@ -254,8 +259,9 @@ export function triggerOrbitalOverdrive() {
 
   addRing(h.gx, h.gy, od.radius, '#2dd4bf', 0.85);
   addRing(h.gx, h.gy, od.radius * 0.65, '#facc15', 0.55);
+  addShake(6.5);
   burst(h.gx, h.gy, '#5eead4', 24);
-  floater(h.gx, h.gy, '⚡ ORBITAL OVERDRIVE!', '#2dd4bf');
+  floater(h.gx, h.gy, '⚡ ORBITAL OVERDRIVE!', '#2dd4bf', { crit: true });
   emit('sfx', 'overdrive');
   notify(`⚡ Orbital Overdrive active! Shield + boost applied to ${boosted} unit${boosted === 1 ? '' : 's'}.`, 'var(--xeno)');
   emit('raidTray');
@@ -405,6 +411,7 @@ export function updateRaid(dt) {
   aliveU.forEach(u => {
     u.phase += dt * 9;
     u.cd = Math.max(0, u.cd - dt);
+    if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - dt);
     if (u.overdriveTimer > 0) u.overdriveTimer = Math.max(0, u.overdriveTimer - dt);
     if (u.buffTimer > 0) {
       u.buffTimer = Math.max(0, u.buffTimer - dt);
@@ -437,20 +444,26 @@ export function updateRaid(dt) {
       u.face = (tx - u.gx) - (ty - u.gy) > 0 ? 1 : -1;
     } else if (u.cd <= 0) {
       u.cd = rate;
+      const critChance = u.isHero ? 0.22 : (u.phaseWalk ? 0.18 : 0.06);
+      const isCrit = Math.random() < critChance;
+      const hitDmg = isCrit ? Math.round(u.dmg * 1.65) : u.dmg;
       emit('sfx', u.isHero ? 'railgun' : 'laser');
       const sp = gridToIso(u.gx, u.gy), ep = gridToIso(tx, ty);
       addProjectile({
         sx: sp.x, sy: sp.y - 12, ex: ep.x, ey: ep.y - 14, t: 0, dur: 0.14,
-        col: u.overdriveTimer > 0 ? '#2dd4bf' : u.col, r: u.isHero ? 4.8 : u.splash ? 5 : 3,
+        col: isCrit ? '#fbbf24' : u.overdriveTimer > 0 ? '#2dd4bf' : u.col, r: u.isHero ? 4.8 : u.splash ? 5 : 3,
         onHit: () => {
-          hitRaidBuilding(target, u.dmg);
-          if (u.splash) aliveB.forEach(ob => { if (ob !== target && ob.hp > 0 && Math.hypot(ob.gx - target.gx, ob.gy - target.gy) <= u.splash + 1) hitRaidBuilding(ob, u.dmg * 0.5); });
+          hitRaidBuilding(target, hitDmg, isCrit);
+          if (u.splash) aliveB.forEach(ob => { if (ob !== target && ob.hp > 0 && Math.hypot(ob.gx - target.gx, ob.gy - target.gy) <= u.splash + 1) hitRaidBuilding(ob, Math.round(hitDmg * 0.5), false); });
         }
       });
     }
   });
 
   aliveB.forEach(b => {
+    if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
+    if (b.flash > 0) b.flash = Math.max(0, b.flash - dt);
+    if (b.recoil > 0) b.recoil = Math.max(0, b.recoil - dt * 7);
     const d = BDEF[b.type];
     if (!d.dmg) return;
     b.cd = Math.max(0, b.cd - dt);
@@ -467,19 +480,23 @@ export function updateRaid(dt) {
     }
     if (!target || b.cd > 0) return;
     b.cd = d.rate;
+    b.flash = 0.14;
+    b.recoil = 1.0;
     const dmg = Math.round(d.dmg * (1 + (b.level - 1) * 0.35) * (b.flagship ? 1.25 : 1) * (raid.planet.warpScale || 1));
     const sp = gridToIso(b.gx + s, b.gy + s), ep = gridToIso(target.gx, target.gy);
     emit('sfx', b.type === 'mortar' ? 'mortar' : b.type === 'railgun' ? 'railgun' : 'laser');
+    if (b.type === 'railgun') addShake(3.2);
     addProjectile({
       sx: sp.x, sy: sp.y - 22, ex: ep.x, ey: ep.y - 8, t: 0, dur: b.type === 'mortar' ? 0.38 : 0.13,
       col: b.flagship ? '#e879f9' : b.type === 'mortar' ? '#fb923c' : b.type === 'railgun' ? '#38bdf8' : '#f43f5e', r: b.flagship ? 5.2 : b.type === 'mortar' ? 6 : 3.5,
       onHit: () => {
-        const onHeroDown = () => { floater(target.gx, target.gy, 'VANCE EVACUATED', '#facc15'); emit('raidTray'); };
+        const onHeroDown = () => { floater(target.gx, target.gy, 'VANCE EVACUATED', '#facc15', { crit: true }); emit('raidTray'); };
         if (b.type === 'mortar') {
+          addShake(4.5);
           burst(target.gx, target.gy, '#fb923c', 12);
           raid.units.forEach(ou => { if (ou.hp > 0 && !ou.flying && Math.hypot(ou.gx - target.gx, ou.gy - target.gy) <= d.splash) damageUnit(ou, dmg, onHeroDown); });
         } else {
-          damageUnit(target, dmg, onHeroDown);
+          damageUnit(target, dmg, onHeroDown, b.type === 'railgun');
         }
       }
     });
@@ -487,17 +504,21 @@ export function updateRaid(dt) {
   updateRaidStats();
 }
 
-function hitRaidBuilding(b, dmg) {
+function hitRaidBuilding(b, dmg, crit = false) {
   const raid = session.raid;
   if (!raid || b.hp <= 0) return;
-  b.hp -= dmg;
+  const dealt = Math.max(1, Math.round(dmg));
+  b.hp -= dealt;
+  b.hitFlash = 0.075;
+  const s = BDEF[b.type].size / 2;
+  floater(b.gx + s, b.gy + s, crit ? `CRIT -${dealt}` : `-${dealt}`, crit ? '#fbbf24' : '#fca5a5', { crit, dur: 0.8 });
   if (b.hp <= 0) {
     b.hp = 0; raid.destroyed++;
     if (b.type === 'hq') raid.hqDown = true;
     raid.lootReg += b.lootReg; raid.lootHel += b.lootHel;
-    const s = BDEF[b.type].size / 2;
+    addShake(b.type === 'hq' ? 8.0 : 5.2);
     burst(b.gx + s, b.gy + s, '#fbbf24', 18);
-    floater(b.gx + s, b.gy + s, `+${b.lootReg}⛏ +${b.lootHel}⚗`, '#fbbf24');
+    floater(b.gx + s, b.gy + s, `+${b.lootReg} Alloy +${b.lootHel} Hel-3`, '#fbbf24', { crit: b.type === 'hq', z: 36 });
     emit('sfx', 'boom');
     updateRaidStats();
   }
@@ -618,8 +639,9 @@ export function triggerDefenseOverdrive() {
 
   addRing(h.gx, h.gy, od.radius + 1.5, '#2dd4bf', 0.9);
   addRing(h.gx, h.gy, od.radius * 0.65, '#facc15', 0.55);
+  addShake(6.5);
   burst(h.gx, h.gy, '#5eead4', 24);
-  floater(h.gx, h.gy, '⚡ ORBITAL OVERDRIVE!', '#2dd4bf');
+  floater(h.gx, h.gy, '⚡ ORBITAL OVERDRIVE!', '#2dd4bf', { crit: true });
   emit('sfx', 'overdrive');
   notify('⚡ Orbital Overdrive! Vance shielded & all base turrets supercharged!', 'var(--xeno)');
   emit('defenseUpdated');
@@ -652,19 +674,24 @@ function hitDefenseBuilding(b, dmg, attackerType) {
   if (!def || b.hp <= 0) return;
   if (b.type === 'wall') def.wallHits++;
   b.shieldDelay = 4.0;
-  let rem = dmg;
+  b.hitFlash = 0.075;
+  const s = BDEF[b.type].size / 2;
+  const dealt = Math.max(1, Math.round(dmg));
+  let rem = dealt;
+  let shieldHit = false;
   if (b.shield > 0) {
     const abs = Math.min(b.shield, rem);
     b.shield -= abs;
     rem -= abs;
-    const s = BDEF[b.type].size / 2;
+    shieldHit = true;
     burst(b.gx + s, b.gy + s, '#2dd4bf', 4);
   }
+  floater(b.gx + s, b.gy + s, `-${dealt}`, shieldHit && rem === 0 ? '#2dd4bf' : '#fca5a5', { dur: 0.75 });
   if (rem > 0) {
     b.hp -= rem;
     if (b.hp <= 0) {
       b.hp = 0;
-      const s = BDEF[b.type].size / 2;
+      addShake(b.type === 'hq' ? 8.0 : 5.0);
       burst(b.gx + s, b.gy + s, '#fb923c', 18);
       emit('sfx', 'boom');
     }
@@ -718,9 +745,11 @@ export function updateDefense(dt) {
     finishDefense(true); return;
   }
 
-  // 2. Regenerate Aegis Plasma Shields on buildings out of combat
+  // 2. Regenerate Aegis Plasma Shields & decay hit-flash / recoil on buildings
   aliveB.forEach(b => {
     if (b.flash > 0) b.flash = Math.max(0, b.flash - dt);
+    if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
+    if (b.recoil > 0) b.recoil = Math.max(0, b.recoil - dt * 7);
     if (b.shieldMax > 0 && b.shield < b.shieldMax) {
       b.shieldDelay = Math.max(0, b.shieldDelay - dt);
       if (b.shieldDelay <= 0) b.shield = Math.min(b.shieldMax, b.shield + b.shieldMax * 0.08 * dt);
@@ -731,6 +760,7 @@ export function updateDefense(dt) {
   aliveA.forEach(a => {
     a.phase += dt * 9;
     a.cd = Math.max(0, a.cd - dt);
+    if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt);
 
     let cands = nonWallsAlive.length ? nonWallsAlive : aliveB;
     if (a.prefDef) {
@@ -807,10 +837,12 @@ export function updateDefense(dt) {
     if (!target || b.cd > 0) return;
     b.cd = d.rate / capFireMult;
     b.flash = 0.15;
+    b.recoil = 1.0;
     def.turretShots++;
     const dmg = Math.round(d.dmg * (1 + (b.level - 1) * 0.35));
     const sp = gridToIso(b.gx + s, b.gy + s), ep = gridToIso(target.gx, target.gy);
     emit('sfx', b.type === 'mortar' ? 'mortar' : b.type === 'railgun' ? 'railgun' : 'laser');
+    if (b.type === 'railgun') addShake(3.2);
     const tracerCol = capLvl > 0 ? '#2dd4bf' : (b.type === 'mortar' ? '#fb923c' : b.type === 'railgun' ? '#38bdf8' : '#f43f5e');
     addProjectile({
       sx: sp.x, sy: sp.y - 22, ex: ep.x, ey: ep.y - (target.flying ? 22 : 9), t: 0,
@@ -818,6 +850,7 @@ export function updateDefense(dt) {
       col: tracerCol, r: b.type === 'mortar' ? 6 : capLvl > 0 ? 4.2 : 3.5,
       onHit: () => {
         if (b.type === 'mortar') {
+          addShake(4.5);
           burst(target.gx, target.gy, tracerCol, 12);
           def.aliens.forEach(oa => {
             if (oa.hp > 0 && !oa.flying && Math.hypot(oa.gx - target.gx, oa.gy - target.gy) <= d.splash) {
@@ -828,7 +861,7 @@ export function updateDefense(dt) {
           });
         } else {
           const wasAlive = target.hp > 0;
-          damageUnit(target, dmg);
+          damageUnit(target, dmg, null, b.type === 'railgun');
           if (wasAlive && target.hp <= 0) def.killed++;
         }
       }

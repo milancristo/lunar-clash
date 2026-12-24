@@ -62,6 +62,13 @@ export function syncUtilityButtons() {
   }
   const mBtn = $('btn-mute');
   if (mBtn) mBtn.textContent = SFX.muted ? '🔇' : '🔊';
+  const rBtn = $('btn-motion');
+  if (rBtn) {
+    const rm = !!(state.settings && state.settings.reducedMotion);
+    rBtn.textContent = rm ? '🧊' : '🎞️';
+    rBtn.classList.toggle('btn-cyan', rm);
+    rBtn.title = rm ? 'Reduced Motion: ON (screen shake & bounce disabled)' : 'Motion Effects: Full (tap for Reduced Motion)';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -723,9 +730,15 @@ export function syncCloudBadges() {
 }
 
 function appendManualBackupSection(body) {
+  const rm = !!(state.settings && state.settings.reducedMotion);
   const wrap = document.createElement('div');
   wrap.className = 'backup-section';
   wrap.innerHTML = `
+    <div class="auth-divider"><span>ACCESSIBILITY &amp; MOTION</span></div>
+    <label class="motion-toggle-row">
+      <span>🎞️ <strong>Reduced Motion</strong> <small style="color:var(--muted); display:block;">Disables screen shake, building bounce, and victory confetti.</small></span>
+      <input type="checkbox" id="chk-reduced-motion" ${rm ? 'checked' : ''}>
+    </label>
     <div class="auth-divider"><span>MANUAL SAVE BACKUP (JSON)</span></div>
     <div style="font-size:11.5px; color:var(--muted);">Export your colony as JSON (or paste a JSON / LCSAVE code to restore).</div>
     <textarea id="save-json-box" class="auth-input save-textarea" rows="3" placeholder="Click Export JSON or paste a Lunar Clash save JSON / LCSAVE code here..."></textarea>
@@ -736,6 +749,13 @@ function appendManualBackupSection(body) {
       <button type="button" class="btn btn-sm" id="btn-download-json" title="Download backup .json file">⬇️</button>
     </div>`;
   body.appendChild(wrap);
+
+  wrap.querySelector('#chk-reduced-motion').onchange = e => {
+    state.settings.reducedMotion = !!e.target.checked;
+    syncUtilityButtons();
+    saveGame(true);
+    toast(state.settings.reducedMotion ? '🧊 Reduced Motion enabled' : '🎞️ Full Motion & Juice enabled', 'var(--gem)');
+  };
 
   const box = wrap.querySelector('#save-json-box');
   const msgEl = wrap.querySelector('#backup-msg');
@@ -978,7 +998,7 @@ export function showActionBar() {
     if (b.type === 'jumpgate') defs.push({ label: '🌀 Deep Space & Warp', cls: 'btn-purple', fn: () => { activeGalaxyAct = 3; openModal('modal-galaxy'); } });
     const u = upgradeInfo(b);
     if (u) defs.push({
-      label: u.needHq ? `Need HQ Lv.${b.level + 1}` : `${wreck ? '🔧 Repair' : '⬆️ Upgrade'} (${u.reg}⛏ ${u.hel}⚗)`,
+      label: u.needHq ? `Need HQ Lv.${b.level + 1}` : `${wreck ? '🔧 Repair' : '⬆️ Upgrade'} (${u.reg}⛏ ${u.hel}⚗${u.xeno ? ` ${u.xeno}💠` : ''})`,
       cls: 'btn-cyan', disabled: u.needHq, fn: () => startUpgrade(b)
     });
     if (b.type !== 'hq') defs.push({ label: '✥ Move', fn: () => startMoving(b.id) });
@@ -1177,6 +1197,15 @@ export function initUI() {
     toast(next === 'eclipse' ? '🌒 Earthshine Eclipse — glowing conduits & relics intensified' : '☀️ Lunar Day — full solar illumination', next === 'eclipse' ? '#a78bfa' : 'var(--gold)');
     saveGame();
   };
+  if ($('btn-motion')) {
+    $('btn-motion').onclick = () => {
+      state.settings.reducedMotion = !state.settings.reducedMotion;
+      syncUtilityButtons();
+      SFX.click();
+      toast(state.settings.reducedMotion ? '🧊 Reduced Motion ON — screen shake & bounce disabled' : '🎞️ Full Motion & Combat Juice ON', 'var(--gem)');
+      saveGame(true);
+    };
+  }
   $('btn-mute').onclick = () => {
     SFX.setMuted(!SFX.muted); state.settings.muted = SFX.muted; SFX.init();
     syncUtilityButtons(); saveGame();
@@ -1202,6 +1231,7 @@ export function initUI() {
   on('loreUnlocked', l => { toast(`📜 Data log decrypted: ${l.title}`, 'var(--xeno)'); $('btn-logs').classList.add('new'); });
 
   on('raidStarted', raid => {
+    if (dlg.open) closeDialogue();
     document.body.classList.add('in-combat');
     CITY_HUD.forEach(id => { $(id).style.display = 'none'; });
     $('action-bar').style.display = 'none'; $('place-banner').style.display = 'none';
@@ -1210,6 +1240,44 @@ export function initUI() {
   });
   on('raidTray', renderRaidTray);
   on('raidUpdated', updateRaidHUD);
+  const CONFETTI_COLS = ['#38bdf8', '#2dd4bf', '#fbbf24', '#c084fc', '#34d399', '#f472b6'];
+  let starTimers = [];
+  function playVictoryCelebration(starsCount) {
+    starTimers.forEach(t => clearTimeout(t));
+    starTimers = [];
+    const starsEl = $('res-stars');
+    const conf = $('confetti-layer');
+    if (conf) conf.innerHTML = '';
+    const rm = !!(state.settings && state.settings.reducedMotion);
+
+    starsEl.innerHTML = [1, 2, 3].map(i => `<span data-star="${i}" class="${rm && starsCount >= i ? 'lit' : ''}">★</span>`).join('');
+    if (starsCount <= 0) return;
+
+    if (!rm) {
+      for (let i = 1; i <= starsCount; i++) {
+        const tm = setTimeout(() => {
+          const sp = starsEl.querySelector(`[data-star="${i}"]`);
+          if (sp) { sp.classList.add('lit', 'slam'); }
+          SFX.starSlam(i - 1);
+        }, (i - 1) * 230 + 80);
+        starTimers.push(tm);
+      }
+      if (conf) {
+        for (let i = 0; i < 38; i++) {
+          const el = document.createElement('span');
+          el.className = 'confetti-piece';
+          el.style.left = `${4 + Math.random() * 92}%`;
+          el.style.background = CONFETTI_COLS[i % CONFETTI_COLS.length];
+          el.style.animationDelay = `${(Math.random() * 0.45).toFixed(2)}s`;
+          el.style.animationDuration = `${(1.3 + Math.random() * 0.9).toFixed(2)}s`;
+          el.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 90)}px`);
+          conf.appendChild(el);
+        }
+        starTimers.push(setTimeout(() => { if (conf) conf.innerHTML = ''; }, 2400));
+      }
+    }
+  }
+
   on('raidFinished', (raid, firstConq) => {
     const p = raid.planet;
     const isCitadelWin = p.id === 'xylar_citadel' && raid.stars >= 1;
@@ -1220,7 +1288,6 @@ export function initUI() {
         : p.isWarp
           ? (raid.stars >= 1 ? `🌀 WARP TIER ${p.warpTier} CLEARED!` : `🌀 WARP TIER ${p.warpTier} ENDED`)
           : (raid.stars >= 1 ? '🏆 PLANETARY VICTORY!' : '💥 RAID ENDED');
-    $('res-stars').innerHTML = [1, 2, 3].map(i => `<span class="${raid.stars >= i ? 'lit' : ''}">★</span>`).join('');
     $('res-sub').textContent = `${p.name} — ${raid.pct || 0}% destroyed`;
 
     let extra = '';
@@ -1236,6 +1303,7 @@ export function initUI() {
     }
     $('res-det').innerHTML = `Loot: <strong style="color:var(--gold)">+${raid.lootReg} Regolith</strong> &amp; <strong style="color:var(--helium)">+${raid.lootHel} Helium-3</strong>${extra}`;
     $('modal-result').classList.add('open');
+    playVictoryCelebration(raid.stars || 0);
   });
   on('raidClosed', () => {
     document.body.classList.remove('in-combat');
@@ -1245,6 +1313,7 @@ export function initUI() {
   });
 
   on('defenseStarted', () => {
+    if (dlg.open) closeDialogue();
     document.body.classList.add('in-combat');
     CITY_HUD.forEach(id => { $(id).style.display = 'none'; });
     $('action-bar').style.display = 'none'; $('place-banner').style.display = 'none';
@@ -1256,20 +1325,21 @@ export function initUI() {
     const s = def.summary;
     if (s.victory) {
       $('res-title').textContent = `🛡️ WAVE ${s.waveNum} REPELLED!`;
-      $('res-stars').innerHTML = '<span class="lit">★</span><span class="lit">★</span><span class="lit">★</span>';
       $('res-sub').textContent = `Aegis Base Held (${def.integrityPct}% Integrity) — Damaged structures auto-repaired!`;
       $('res-det').innerHTML = `Xylar Salvage Earned:<br>
         <strong style="color:var(--xeno)">+${s.rewards.xeno}💠 Xeno-Cores</strong> •
         <strong style="color:var(--gold)">+${s.rewards.reg}⛏</strong> •
         <strong style="color:var(--helium)">+${s.rewards.hel}⚗</strong>`;
+      $('modal-result').classList.add('open');
+      playVictoryCelebration(3);
     } else {
       $('res-title').textContent = `⚠️ BASE BREACHED (WAVE ${s.waveNum})`;
-      $('res-stars').innerHTML = '<span>★</span><span>★</span><span>★</span>';
       $('res-sub').textContent = 'Emergency Orbital Shields Active (3m Grace) — All structures auto-repaired!';
       $('res-det').innerHTML = `Partial salvage lost: <strong style="color:var(--danger)">-${s.loss.reg}⛏ / -${s.loss.hel}⚗</strong><br>
         <span style="color:var(--muted)">No buildings were permanently lost. Reinforce defenses &amp; walls!</span>`;
+      $('modal-result').classList.add('open');
+      playVictoryCelebration(0);
     }
-    $('modal-result').classList.add('open');
   });
   on('defenseClosed', () => {
     document.body.classList.remove('in-combat');

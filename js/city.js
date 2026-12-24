@@ -5,7 +5,7 @@
    ============================================================================ */
 import { GRID, BDEF, OBSTACLES, HERO_SUIT, ALIEN_TECH } from './config.js';
 import { state, session, emit, notify, addXP, addResources, canAfford, spend, getHqLvl, getPower, getStorageCaps, getBuilderStats, countB, hasHeroPad } from './state.js';
-import { burst, floater, addRing, render } from './renderer.js';
+import { burst, floater, addRing, popBuilding, render } from './renderer.js';
 import { scene } from './entities.js';
 
 // ---------------------------------------------------------------------------
@@ -67,13 +67,14 @@ export function tryPlaceAt(gx, gy) {
       buildEnd: d.time > 0 ? now + d.time * 1000 : 0
     };
     state.buildings.push(nb);
-    emit('sfx', 'build'); burst(gx + d.size / 2, gy + d.size / 2, '#38bdf8', 12);
+    popBuilding(nb.id, 1.15);
+    emit('sfx', 'build'); burst(gx + d.size / 2, gy + d.size / 2, '#38bdf8', 14);
     if (type !== 'wall') cancelPlacement();
     emit('changed');
   } else if (session.movingBuildingId) {
     const b = state.buildings.find(x => x.id === session.movingBuildingId);
     if (b && canPlaceAt(gx, gy, BDEF[b.type].size, b.id)) {
-      b.gx = gx; b.gy = gy; emit('sfx', 'click'); cancelPlacement(); emit('changed');
+      b.gx = gx; b.gy = gy; popBuilding(b.id, 0.85); emit('sfx', 'click'); cancelPlacement(); emit('changed');
     } else { notify('Blocked tile!', 'var(--danger)'); emit('sfx', 'error'); }
   }
 }
@@ -93,15 +94,31 @@ export function tapCity(gx, gy) {
 // ---------------------------------------------------------------------------
 // Upgrades, rush, & Commander Vance Exo-Suit upgrades
 // ---------------------------------------------------------------------------
+const HQ_UPGRADES = {
+  1: { reg: 320,  hel: 160,  xeno: 0,  time: 22 },   // Lv1 -> Lv2 (snappy early-game milestone)
+  2: { reg: 820,  hel: 520,  xeno: 6,  time: 55 },   // Lv2 -> Lv3 (Act 2 Solar System unlock)
+  3: { reg: 1650, hel: 1150, xeno: 18, time: 110 },  // Lv3 -> Lv4 (Act 3 Deep Space unlock)
+  4: { reg: 3100, hel: 2300, xeno: 36, time: 165 }   // Lv4 -> Lv5 (Xylar Citadel endgame)
+};
+
 export function upgradeInfo(b) {
   const d = BDEF[b.type];
   if (b.level >= 5) return null;
-  const mult = Math.pow(1.75, b.level);
-  const reg = Math.round((b.type === 'hq' ? 350 : Math.max(90, d.costReg)) * mult);
-  const hel = Math.round((b.type === 'hq' ? 200 : Math.max(40, d.costHel)) * mult);
-  const time = Math.max(4, Math.round((d.time || 4) * (1 + b.level * 0.4)));
-  const needHq = b.type !== 'hq' && b.level >= getHqLvl(state);
-  return { reg, hel, time, needHq };
+  if (b.type === 'hq') {
+    const h = HQ_UPGRADES[b.level];
+    return { reg: h.reg, hel: h.hel, xeno: h.xeno, time: h.time, needHq: false };
+  }
+  const isMega = b.type === 'starport' || b.type === 'jumpgate';
+  const mult = Math.pow(1.68, b.level);
+  const reg = Math.round(Math.max(80, d.costReg) * mult);
+  const hel = Math.round(Math.max(35, d.costHel) * mult);
+  const xeno = b.type === 'jumpgate' ? (10 + b.level * 12) : (b.level >= 4 ? 10 : 0);
+  // Early builds/upgrades stay snappy (6s-25s), high-tier megastructures feel meaningful (45s-160s)
+  const time = isMega
+    ? Math.min(175, Math.round((d.time || 45) * (1 + b.level * 0.48)))
+    : Math.min(45, Math.max(6, Math.round((d.time || 5) * (1 + b.level * 0.42))));
+  const needHq = b.level >= getHqLvl(state);
+  return { reg, hel, xeno, time, needHq };
 }
 export function startUpgrade(b) {
   const u = upgradeInfo(b);
@@ -112,9 +129,10 @@ export function startUpgrade(b) {
   spend(u);
   const now = Date.now();
   b.level++; b.buildStart = now; b.buildEnd = now + u.time * 1000;
+  popBuilding(b.id, 0.9);
   emit('sfx', 'build'); emit('upgradeStarted', b); emit('changed');
 }
-export function rushCost(msRemaining) { return Math.max(1, Math.ceil(msRemaining / 1000 / 20)); }
+export function rushCost(msRemaining) { return Math.max(1, Math.ceil(msRemaining / 1000 / 25)); }
 export function rushBuild(b) {
   const cost = rushCost(b.buildEnd - Date.now());
   if (state.xeno < cost) { emit('sfx', 'error'); return notify(`Need ${cost} Xeno-Core${cost > 1 ? 's' : ''}`, 'var(--danger)'); }
@@ -139,7 +157,7 @@ export function upgradeHeroSuit() {
   const pos = scene.commander || { gx: 11, gy: 11 };
   burst(pos.gx, pos.gy, next.color, 22);
   addRing(pos.gx, pos.gy, 3.2, next.color, 0.75);
-  floater(pos.gx, pos.gy, `EXO-SUIT LV.${next.lvl}!`, next.color);
+  floater(pos.gx, pos.gy, `EXO-SUIT LV.${next.lvl}!`, next.color, { crit: true });
   emit('sfx', 'upgrade');
   notify(`🦾 Commander Vance upgraded to ${next.name}!`, 'var(--xeno)');
   emit('changed');
@@ -167,9 +185,10 @@ export function researchAlienTech(techId) {
   state.alienTech[techId] = cur + 1;
   addXP(55);
   const lab = state.buildings.find(b => b.type === 'lab') || { gx: 10, gy: 10 };
+  if (lab.id) popBuilding(lab.id, 1.1);
   burst(lab.gx + 1, lab.gy + 1, '#2dd4bf', 20);
   addRing(lab.gx + 1, lab.gy + 1, 3.0, '#2dd4bf', 0.75);
-  floater(lab.gx + 1, lab.gy + 1, `${tech.icon} ${tech.name} LV.${cur + 1}!`, '#2dd4bf');
+  floater(lab.gx + 1, lab.gy + 1, `${tech.icon} ${tech.name} LV.${cur + 1}!`, '#2dd4bf', { crit: true });
   emit('sfx', 'upgrade');
   notify(`💠 Alien Tech researched: ${tech.name} (Lv.${cur + 1})!`, 'var(--xeno)');
   emit('alienTechResearched', techId, cur + 1);
@@ -194,8 +213,9 @@ export function collectBuilding(b) {
   const got = addResources(isReg ? { reg: amt } : { hel: amt });
   const k = isReg ? 'reg' : 'hel';
   b.stored -= amt;
-  floater(b.gx + 1, b.gy + 1, `+${got[k] || 0} ${isReg ? '⛏' : '⚗'}`, isReg ? '#fbbf24' : '#c084fc');
-  burst(b.gx + 1, b.gy + 1, isReg ? '#fbbf24' : '#c084fc', 12);
+  popBuilding(b.id, 1.0);
+  floater(b.gx + 1, b.gy + 1, `+${got[k] || 0} ${isReg ? 'Alloy' : 'Helium-3'}`, isReg ? '#fbbf24' : '#c084fc');
+  burst(b.gx + 1, b.gy + 1, isReg ? '#fbbf24' : '#c084fc', 14);
   emit('sfx', 'coin'); emit('changed');
 }
 export function collectAll() {
@@ -230,11 +250,11 @@ function finishClear(o, index) {
   addXP(def.xp);
   const cx = o.gx + 0.5, cy = o.gy + 0.5;
   const parts = [];
-  if (got.reg) parts.push(`+${got.reg} ⛏`);
-  if (got.hel) parts.push(`+${got.hel} ⚗`);
-  if (got.xeno) parts.push(`+${got.xeno} 💠`);
-  floater(cx, cy, parts.join(' '), got.xeno ? '#2dd4bf' : '#fbbf24');
-  burst(cx, cy, got.xeno ? '#2dd4bf' : '#fbbf24', 16);
+  if (got.reg) parts.push(`+${got.reg} Alloy`);
+  if (got.hel) parts.push(`+${got.hel} Helium-3`);
+  if (got.xeno) parts.push(`+${got.xeno} Xeno`);
+  floater(cx, cy, parts.join(' '), got.xeno ? '#2dd4bf' : '#fbbf24', { crit: !!got.xeno });
+  burst(cx, cy, got.xeno ? '#2dd4bf' : '#fbbf24', 18);
   emit('sfx', got.xeno ? 'relic' : 'coin');
   if (session.selectedId === o.id) { session.selectedId = null; session.selectedKind = null; }
   state.obstacles.splice(index, 1);
@@ -257,8 +277,10 @@ export function tickCity(dt, planets) {
       b.buildEnd = 0; b.buildStart = 0;
       addXP(25);
       const cx = b.gx + BDEF[b.type].size / 2, cy = b.gy + BDEF[b.type].size / 2;
-      burst(cx, cy, b.level >= 4 ? '#2dd4bf' : '#34d399', 16);
-      if (b.level > 1) { addRing(cx, cy, 2.4, b.level >= 4 ? '#2dd4bf' : '#38bdf8', 0.65); addThreat(6); }
+      popBuilding(b.id, 1.35);
+      burst(cx, cy, b.level >= 4 ? '#2dd4bf' : '#34d399', 22);
+      burst(cx, cy, '#fbbf24', 10);
+      if (b.level > 1) { addRing(cx, cy, 2.6, b.level >= 4 ? '#2dd4bf' : '#38bdf8', 0.65); addThreat(6); }
       notify(`${BDEF[b.type].name} ${b.level > 1 ? `upgraded to Lv.${b.level}` : 'construction complete'}!`, 'var(--green)');
       emit('sfx', b.level > 1 ? 'upgrade' : 'fanfare');
       emit('buildingDone', b);

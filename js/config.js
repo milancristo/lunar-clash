@@ -44,31 +44,31 @@ export const BDEF = {
     lvNames: ['Crashed Aegis-9 Hull', 'Repaired Command Module', 'Pressurized Command Center', 'Alien-Hybrid Command Spire', 'Xylar-Hybrid Citadel'],
     desc: 'The wreck of the UNSC Aegis-9. Repair and upgrade it to unlock tech, storage and the stars.'
   },
-  biodome:   { dept: 'civic', name: 'Bio-Dome Housing', icon: '🌿', size: 2, hp: 320, costReg: 160, costHel: 40, time: 6, pwrUse: 2, pwrGen: 0, pop: 12, max: 6, reqHq: 1, desc: 'Pressurized habitat that produces oxygen and houses colonists.' },
-  engbay:    { dept: 'civic', name: 'Engineering Bay', icon: '🛠️', size: 2, hp: 300, costReg: 260, costHel: 100, time: 8, pwrUse: 2, pwrGen: 0, builders: 1, max: 3, reqHq: 1, desc: 'Adds +1 simultaneous Engineer drone to build, upgrade and clear debris.' },
-  plaza:     { dept: 'civic', name: 'Lunar Plaza', icon: '⛲', size: 2, hp: 240, costReg: 120, costHel: 20, time: 4, pwrUse: 1, pwrGen: 0, max: 4, reqHq: 1, desc: 'Colonist gathering hub. Boosts nearby collectors by +25%.' },
+  biodome:   { dept: 'civic', name: 'Bio-Dome Housing', icon: '🌿', size: 2, hp: 340, costReg: 140, costHel: 30, time: 6, pwrUse: 2, pwrGen: 0, pop: 12, max: 6, reqHq: 1, desc: 'Pressurized habitat that produces oxygen and houses colonists.' },
+  engbay:    { dept: 'civic', name: 'Engineering Bay', icon: '🛠️', size: 2, hp: 320, costReg: 220, costHel: 80, time: 10, pwrUse: 2, pwrGen: 0, builders: 1, max: 3, reqHq: 1, desc: 'Adds +1 simultaneous Engineer drone to build, upgrade and clear debris.' },
+  plaza:     { dept: 'civic', name: 'Lunar Plaza', icon: '⛲', size: 2, hp: 260, costReg: 110, costHel: 20, time: 5, pwrUse: 1, pwrGen: 0, max: 4, reqHq: 1, desc: 'Colonist gathering hub. Boosts nearby collectors by +25%.' },
 
-  extractor: { dept: 'industry', name: 'Regolith Extractor', icon: '⛏️', size: 2, hp: 280, costReg: 100, costHel: 0, time: 5, pwrUse: 2, pwrGen: 0, prodReg: 9, cap: 260, max: 5, reqHq: 1, desc: 'Drills Regolith Alloy out of the lunar crust. Tap the bubble to collect.' },
-  refinery:  { dept: 'industry', name: 'Helium-3 Refinery', icon: '⚗️', size: 2, hp: 280, costReg: 120, costHel: 0, time: 5, pwrUse: 2, pwrGen: 0, prodHel: 7, cap: 220, max: 5, reqHq: 1, desc: 'Refines glowing Helium-3 Plasma for troops, domes and research.' },
-  vault:     { dept: 'industry', name: 'Resource Vault', icon: '🏦', size: 2, hp: 480, costReg: 180, costHel: 60, time: 7, pwrUse: 1, pwrGen: 0, storeReg: 1500, storeHel: 1200, storeXeno: 100, max: 4, reqHq: 1, desc: 'Armored bunker raising max Regolith, Helium-3 and Xeno-Core storage.' },
-  solar:     { dept: 'industry', name: 'Solar Array', icon: '☀️', size: 2, hp: 220, costReg: 90, costHel: 20, time: 4, pwrUse: 0, pwrGen: 14, max: 8, reqHq: 1, desc: 'Photovoltaic panels supplying Power to every department.' },
+  extractor: { dept: 'industry', name: 'Regolith Extractor', icon: '⛏️', size: 2, hp: 290, costReg: 85, costHel: 0, time: 5, pwrUse: 2, pwrGen: 0, prodReg: 11, cap: 300, max: 5, reqHq: 1, desc: 'Drills Regolith Alloy out of the lunar crust. Tap the bubble to collect.' },
+  refinery:  { dept: 'industry', name: 'Helium-3 Refinery', icon: '⚗️', size: 2, hp: 290, costReg: 100, costHel: 0, time: 5, pwrUse: 2, pwrGen: 0, prodHel: 9, cap: 260, max: 5, reqHq: 1, desc: 'Refines glowing Helium-3 Plasma for troops, domes and research.' },
+  vault:     { dept: 'industry', name: 'Resource Vault', icon: '🏦', size: 2, hp: 520, costReg: 165, costHel: 55, time: 8, pwrUse: 1, pwrGen: 0, storeReg: 1600, storeHel: 1300, storeXeno: 120, max: 4, reqHq: 1, desc: 'Armored bunker raising max Regolith, Helium-3 and Xeno-Core storage.' },
+  solar:     { dept: 'industry', name: 'Solar Array', icon: '☀️', size: 2, hp: 230, costReg: 80, costHel: 15, time: 5, pwrUse: 0, pwrGen: 15, max: 8, reqHq: 1, desc: 'Photovoltaic panels supplying Power to every department.' },
 
-  barracks:  { dept: 'military', name: 'Space Barracks', icon: '🪖', size: 2, hp: 360, costReg: 180, costHel: 60, time: 7, pwrUse: 3, pwrGen: 0, max: 2, reqHq: 1, desc: 'Trains expedition troops for planetary raids.' },
-  camp:      { dept: 'military', name: 'Army Camp', icon: '🚩', size: 2, hp: 300, costReg: 160, costHel: 50, time: 6, pwrUse: 2, pwrGen: 0, armyCap: 15, max: 4, reqHq: 1, desc: 'Expands army capacity (+15/lv) and stations your troops.' },
+  barracks:  { dept: 'military', name: 'Space Barracks', icon: '🪖', size: 2, hp: 380, costReg: 160, costHel: 50, time: 8, pwrUse: 3, pwrGen: 0, max: 2, reqHq: 1, desc: 'Trains expedition troops for planetary raids.' },
+  camp:      { dept: 'military', name: 'Army Camp', icon: '🚩', size: 2, hp: 320, costReg: 145, costHel: 45, time: 7, pwrUse: 2, pwrGen: 0, armyCap: 15, max: 4, reqHq: 1, desc: 'Expands army capacity (+15/lv) and stations your troops.' },
   heropad:   {
-    dept: 'military', name: 'Hero Pad', icon: '🦾', size: 2, hp: 460, costReg: 350, costHel: 180, time: 10, pwrUse: 3, pwrGen: 0, max: 1, reqHq: 2,
+    dept: 'military', name: 'Hero Pad', icon: '🦾', size: 2, hp: 500, costReg: 300, costHel: 150, time: 18, pwrUse: 3, pwrGen: 0, max: 1, reqHq: 2,
     lvNames: ['Vance Hero Pad', 'Exo-Suit Launch Bay', 'Tactical Hero Pad', 'Xeno-Forge Hero Pad', 'Apex Overdrive Pad'],
     desc: 'Equips Commander Vance with an upgradeable Exo-Suit and deploys him into raids with Orbital Overdrive.'
   },
-  laser:     { dept: 'military', name: 'Laser Cannon', icon: '🔫', size: 2, hp: 340, costReg: 150, costHel: 50, time: 6, pwrUse: 3, pwrGen: 0, range: 5.5, dmg: 22, rate: 0.65, max: 6, reqHq: 1, desc: 'Rapid-fire single-target laser turret.' },
-  mortar:    { dept: 'military', name: 'Plasma Mortar', icon: '💥', size: 2, hp: 380, costReg: 280, costHel: 120, time: 9, pwrUse: 4, pwrGen: 0, range: 7.5, dmg: 52, splash: 1.8, rate: 2.2, max: 4, reqHq: 2, desc: 'Long-range splash-damage plasma artillery.' },
-  railgun:   { dept: 'military', name: 'Railgun Tower', icon: '⚡', size: 2, hp: 420, costReg: 400, costHel: 200, time: 11, pwrUse: 5, pwrGen: 0, range: 8.5, dmg: 95, rate: 1.9, max: 3, reqHq: 3, desc: 'High-velocity sniper tower with massive single-target damage.' },
-  wall:      { dept: 'military', name: 'Titanium Wall', icon: '🧱', size: 1, hp: 460, costReg: 35, costHel: 0, time: 0, pwrUse: 0, pwrGen: 0, max: 60, reqHq: 1, desc: '1x1 barrier that auto-connects to adjacent walls.' },
+  laser:     { dept: 'military', name: 'Laser Cannon', icon: '🔫', size: 2, hp: 360, costReg: 140, costHel: 45, time: 7, pwrUse: 3, pwrGen: 0, range: 5.6, dmg: 20, rate: 0.65, max: 6, reqHq: 1, desc: 'Rapid-fire single-target laser turret.' },
+  mortar:    { dept: 'military', name: 'Plasma Mortar', icon: '💥', size: 2, hp: 410, costReg: 260, costHel: 115, time: 14, pwrUse: 4, pwrGen: 0, range: 7.5, dmg: 48, splash: 1.85, rate: 2.3, max: 4, reqHq: 2, desc: 'Long-range splash-damage plasma artillery.' },
+  railgun:   { dept: 'military', name: 'Railgun Tower', icon: '⚡', size: 2, hp: 450, costReg: 380, costHel: 190, time: 22, pwrUse: 5, pwrGen: 0, range: 8.6, dmg: 88, rate: 2.0, max: 3, reqHq: 3, desc: 'High-velocity sniper tower with massive single-target damage.' },
+  wall:      { dept: 'military', name: 'Titanium Wall', icon: '🧱', size: 1, hp: 680, costReg: 35, costHel: 0, time: 0, pwrUse: 0, pwrGen: 0, max: 60, reqHq: 1, desc: 'Reinforced 1x1 barrier that auto-connects and buys crucial time for turrets.' },
 
-  lab:       { dept: 'science', name: 'Research Lab', icon: '🔬', size: 2, hp: 360, costReg: 240, costHel: 140, time: 8, pwrUse: 3, pwrGen: 0, max: 1, reqHq: 1, desc: 'Spend Helium-3 & Xeno-Cores to research Human and reverse-engineered Alien Tech.' },
-  starport:  { dept: 'science', name: 'Starport Launchpad', icon: '🚀', size: 3, hp: 500, costReg: 260, costHel: 140, time: 9, pwrUse: 4, pwrGen: 0, max: 1, reqHq: 1, desc: 'Unlocks Solar System raids (Act 2 at HQ Lv.3) and collects passive Galactic Tribute.' },
+  lab:       { dept: 'science', name: 'Research Lab', icon: '🔬', size: 2, hp: 380, costReg: 220, costHel: 120, time: 10, pwrUse: 3, pwrGen: 0, max: 1, reqHq: 1, desc: 'Spend Helium-3 & Xeno-Cores to research Human and reverse-engineered Alien Tech.' },
+  starport:  { dept: 'science', name: 'Starport Launchpad', icon: '🚀', size: 3, hp: 560, costReg: 320, costHel: 180, time: 45, pwrUse: 4, pwrGen: 0, max: 1, reqHq: 1, desc: 'Unlocks Solar System raids (Act 2 at HQ Lv.3) and collects passive Galactic Tribute.' },
   jumpgate:  {
-    dept: 'science', name: 'Quantum Jumpgate', icon: '🌀', size: 3, hp: 820, costReg: 850, costHel: 650, costXeno: 20, time: 14, pwrUse: 6, pwrGen: 0, max: 1, reqHq: 4,
+    dept: 'science', name: 'Quantum Jumpgate', icon: '🌀', size: 3, hp: 900, costReg: 880, costHel: 680, costXeno: 18, time: 65, pwrUse: 6, pwrGen: 0, max: 1, reqHq: 4,
     lvNames: ['Quantum Jumpgate', 'Phase-Linked Jumpgate', 'Hyper-Conduit Jumpgate', 'Interstellar Warp Ring', 'Omega Singularity Gate'],
     desc: 'Stabilizes deep-space wormholes to unlock Act 3 interstellar sectors & endless Uncharted Sector Warp Raids.'
   }
@@ -86,51 +86,51 @@ export const HERO_SUIT = [
   null, // 1-indexed
   {
     lvl: 1, name: 'Mk.I Salvaged Exo-Frame', costXeno: 0,
-    hp: 620, dmg: 48, range: 3.1, speed: 2.35, rate: 0.72, color: '#38bdf8', aura: 'rgba(56,189,248,0.45)',
-    overdrive: { duration: 7.0, radius: 5.0, shield: 180, fireMult: 1.55, speedMult: 1.28, cooldown: 24 }
+    hp: 660, dmg: 52, range: 3.2, speed: 2.40, rate: 0.70, color: '#38bdf8', aura: 'rgba(56,189,248,0.45)',
+    overdrive: { duration: 7.5, radius: 5.2, shield: 210, fireMult: 1.60, speedMult: 1.30, cooldown: 22 }
   },
   {
-    lvl: 2, name: 'Mk.II Pressurized Vanguard', costXeno: 12,
-    hp: 860, dmg: 68, range: 3.3, speed: 2.50, rate: 0.66, color: '#60a5fa', aura: 'rgba(96,165,250,0.55)',
-    overdrive: { duration: 8.0, radius: 5.5, shield: 260, fireMult: 1.65, speedMult: 1.32, cooldown: 22 }
+    lvl: 2, name: 'Mk.II Pressurized Vanguard', costXeno: 10,
+    hp: 910, dmg: 72, range: 3.4, speed: 2.55, rate: 0.64, color: '#60a5fa', aura: 'rgba(96,165,250,0.55)',
+    overdrive: { duration: 8.5, radius: 5.6, shield: 300, fireMult: 1.70, speedMult: 1.34, cooldown: 20 }
   },
   {
-    lvl: 3, name: 'Mk.III Titanium Aegis Rig', costXeno: 24,
-    hp: 1180, dmg: 94, range: 3.5, speed: 2.65, rate: 0.60, color: '#facc15', aura: 'rgba(250,204,21,0.55)',
-    overdrive: { duration: 9.0, radius: 6.0, shield: 360, fireMult: 1.75, speedMult: 1.36, cooldown: 20 }
+    lvl: 3, name: 'Mk.III Titanium Aegis Rig', costXeno: 22,
+    hp: 1240, dmg: 98, range: 3.6, speed: 2.70, rate: 0.58, color: '#facc15', aura: 'rgba(250,204,21,0.55)',
+    overdrive: { duration: 9.5, radius: 6.2, shield: 410, fireMult: 1.80, speedMult: 1.38, cooldown: 19 }
   },
   {
-    lvl: 4, name: 'Mk.IV Xeno-Core Hybrid Suit', costXeno: 40,
-    hp: 1580, dmg: 128, range: 3.8, speed: 2.80, rate: 0.54, color: '#2dd4bf', aura: 'rgba(45,212,191,0.7)',
-    overdrive: { duration: 10.0, radius: 6.6, shield: 500, fireMult: 1.85, speedMult: 1.42, cooldown: 18 }
+    lvl: 4, name: 'Mk.IV Xeno-Core Hybrid Suit', costXeno: 38,
+    hp: 1650, dmg: 134, range: 3.8, speed: 2.85, rate: 0.52, color: '#2dd4bf', aura: 'rgba(45,212,191,0.7)',
+    overdrive: { duration: 10.5, radius: 6.8, shield: 550, fireMult: 1.90, speedMult: 1.44, cooldown: 17 }
   },
   {
-    lvl: 5, name: 'Mk.V Apex Sovereign Exo-Suit', costXeno: 65,
-    hp: 2100, dmg: 175, range: 4.1, speed: 3.00, rate: 0.48, color: '#c084fc', aura: 'rgba(192,132,252,0.85)',
-    overdrive: { duration: 11.5, radius: 7.2, shield: 680, fireMult: 2.00, speedMult: 1.48, cooldown: 16 }
+    lvl: 5, name: 'Mk.V Apex Sovereign Exo-Suit', costXeno: 60,
+    hp: 2200, dmg: 185, range: 4.1, speed: 3.05, rate: 0.46, color: '#c084fc', aura: 'rgba(192,132,252,0.85)',
+    overdrive: { duration: 12.0, radius: 7.4, shield: 740, fireMult: 2.05, speedMult: 1.50, cooldown: 15 }
   }
 ];
 
 // ---------- Clearable obstacles (crash debris & alien relics) ----------
 // cost: what the engineer needs, time: clear seconds, reward: [min,max] ranges.
 export const OBSTACLES = {
-  wreck:   { name: 'Crash Wreckage',    icon: '🔩', cost: { reg: 40 }, time: 4, reward: { reg: [35, 70], hel: [10, 30] }, xp: 10,
+  wreck:   { name: 'Crash Wreckage',    icon: '🔩', cost: { reg: 25 }, time: 4, reward: { reg: [55, 95], hel: [20, 45] }, xp: 12,
              desc: 'Twisted hull plating from the Aegis-9. Salvage it for alloy and plasma cells.' },
-  boulder: { name: 'Lunar Boulder',     icon: '🪨', cost: { reg: 50 }, time: 6, reward: { reg: [45, 90] }, xp: 10,
+  boulder: { name: 'Lunar Boulder',     icon: '🪨', cost: { reg: 35 }, time: 5, reward: { reg: [65, 110] }, xp: 12,
              desc: 'A boulder thrown up by the impact. Break it down for raw regolith.' },
-  crater:  { name: 'Impact Crater',     icon: '🕳️', cost: { reg: 30 }, time: 5, reward: { reg: [30, 60], hel: [0, 20] }, xp: 10,
+  crater:  { name: 'Impact Crater',     icon: '🕳️', cost: { reg: 25 }, time: 5, reward: { reg: [45, 80], hel: [10, 30] }, xp: 12,
              desc: 'Fill and level this crater to reclaim the buildable ground.' },
-  relic:   { name: 'Buried Alien Relic', icon: '🔮', cost: { hel: 60 }, time: 9, reward: { xeno: [6, 12], reg: [30, 60] }, xp: 35, lore: true,
+  relic:   { name: 'Buried Alien Relic', icon: '🔮', cost: { hel: 45 }, time: 8, reward: { xeno: [8, 14], reg: [55, 95] }, xp: 35, lore: true,
              desc: 'Glowing Xylar technology buried in the regolith. Excavate it for Xeno-Cores and a data log.' }
 };
 
 // ---------- Offensive troops (human + reverse-engineered hybrid) ----------
 export const TROOPS = {
-  marine: { name: 'Astro-Marine',  icon: '👨‍🚀', space: 1, costHel: 25,  hp: 110, dmg: 18, range: 2.4, speed: 2.3, rate: 0.75, prefDef: false, flying: false, reqHq: 1, color: '#38bdf8', desc: 'Agile pulse-rifle infantry.' },
-  drone:  { name: 'Recon Drone',   icon: '🛸', space: 2, costHel: 55,  hp: 140, dmg: 26, range: 2.8, speed: 3.1, rate: 0.65, prefDef: false, flying: true,  reqHq: 1, color: '#34d399', desc: 'Fast hover-drone that flies over walls.' },
-  mech:   { name: 'Exo-Mech',      icon: '🤖', space: 4, costHel: 110, hp: 460, dmg: 38, range: 2.6, speed: 1.5, rate: 1.15, prefDef: true,  flying: false, reqHq: 1, color: '#fbbf24', desc: 'Armored walker that prioritizes enemy defenses.' },
-  titan:  { name: 'Plasma Titan',  icon: '🦾', space: 6, costHel: 210, hp: 850, dmg: 78, range: 3.2, speed: 1.2, rate: 1.40, splash: 1.3, prefDef: false, flying: false, reqHq: 2, color: '#c084fc', desc: 'Colossal siege mech with splash plasma cannons.' },
-  phase:  { name: 'Phase Trooper', icon: '👻', space: 3, costHel: 95,  hp: 260, dmg: 44, range: 2.9, speed: 2.85, rate: 0.58, prefDef: false, flying: false, phaseWalk: true, reqHq: 2, reqTech: 'phaseTroopers', color: '#2dd4bf', desc: 'Reverse-engineered Xylar-hybrid elite that phases straight through enemy walls.' }
+  marine: { name: 'Astro-Marine',  icon: '👨‍🚀', space: 1, costHel: 22,  hp: 125, dmg: 19, range: 2.5, speed: 2.35, rate: 0.72, prefDef: false, flying: false, reqHq: 1, color: '#38bdf8', desc: 'Agile pulse-rifle infantry.' },
+  drone:  { name: 'Recon Drone',   icon: '🛸', space: 2, costHel: 50,  hp: 155, dmg: 27, range: 2.9, speed: 3.15, rate: 0.64, prefDef: false, flying: true,  reqHq: 1, color: '#34d399', desc: 'Fast hover-drone that flies over walls.' },
+  mech:   { name: 'Exo-Mech',      icon: '🤖', space: 4, costHel: 105, hp: 520, dmg: 40, range: 2.6, speed: 1.55, rate: 1.12, prefDef: true,  flying: false, reqHq: 1, color: '#fbbf24', desc: 'Armored walker that prioritizes enemy defenses.' },
+  titan:  { name: 'Plasma Titan',  icon: '🦾', space: 6, costHel: 195, hp: 920, dmg: 82, range: 3.3, speed: 1.25, rate: 1.38, splash: 1.35, prefDef: false, flying: false, reqHq: 2, color: '#c084fc', desc: 'Colossal siege mech with splash plasma cannons.' },
+  phase:  { name: 'Phase Trooper', icon: '👻', space: 3, costHel: 90,  hp: 290, dmg: 48, range: 3.0, speed: 2.90, rate: 0.56, critChance: 0.18, prefDef: false, flying: false, phaseWalk: true, reqHq: 2, reqTech: 'phaseTroopers', color: '#2dd4bf', desc: 'Reverse-engineered Xylar-hybrid elite that phases straight through enemy walls.' }
 };
 
 // ---------- Xylar Syndicate alien enemies (home-base Defense Waves) ----------

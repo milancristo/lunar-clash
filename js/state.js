@@ -45,7 +45,7 @@ export function createDefaultState() {
     pvp: { wins: 0, attempts: 0 },
     commanderName: '',
     tributeReg: 0, tributeHel: 0, tributeXeno: 0,
-    settings: { muted: false, lighting: 'day' },
+    settings: { muted: false, lighting: 'day', reducedMotion: false },
     // Milestone 1 start: only the crashed Aegis-9 hull (Command HQ Lv.1) stands.
     buildings: [
       { id: 1, type: 'hq', gx: 10, gy: 10, level: 1, stored: 0, buildEnd: 0 }
@@ -133,6 +133,7 @@ export function migrate(raw) {
   out.tributeXeno = Number(s.tributeXeno) || 0;
   out.settings = Object.assign(createDefaultState().settings, s.settings || {});
   if (out.settings.lighting !== 'day' && out.settings.lighting !== 'eclipse') out.settings.lighting = 'day';
+  out.settings.reducedMotion = !!out.settings.reducedMotion;
   out.army = Object.assign({ marine: 0, drone: 0, mech: 0, titan: 0, phase: 0 }, s.army || {});
   out.troopLvl = Object.assign({ marine: 1, drone: 1, mech: 1, titan: 1, phase: 1 }, s.troopLvl || {});
   out.buildings = out.buildings.filter(b => BDEF[b.type]);
