@@ -152,9 +152,9 @@ function buildNode(kind, biome) {
     g.add(mesh(new THREE.ConeGeometry(0.5, 1.4, 6, 1, true), mat('#67e8f9', { emissive: '#22d3ee', emissiveIntensity: 0.8, transparent: true, opacity: 0.7, side: THREE.DoubleSide }), 0, 1.0, 0));
   } else {
     const m = mat('#a78bfa', { emissive: '#8b5cf6', emissiveIntensity: 0.9 });
-    g.add(mesh(new THREE.OctahedronGeometry(0.7, 0), m, 0, 1.0, 0)).scale.y = 1.7;
-    g.add(mesh(new THREE.OctahedronGeometry(0.4, 0), m, 0.7, 0.5, 0.2)).scale.y = 1.5;
-    g.add(mesh(new THREE.OctahedronGeometry(0.35, 0), m, -0.6, 0.45, -0.3)).scale.y = 1.4;
+    const c1 = mesh(new THREE.OctahedronGeometry(0.7, 0), m, 0, 1.0, 0); c1.scale.y = 1.7; g.add(c1);
+    const c2 = mesh(new THREE.OctahedronGeometry(0.4, 0), m, 0.7, 0.5, 0.2); c2.scale.y = 1.5; g.add(c2);
+    const c3 = mesh(new THREE.OctahedronGeometry(0.35, 0), m, -0.6, 0.45, -0.3); c3.scale.y = 1.4; g.add(c3);
     const l = new THREE.PointLight('#8b5cf6', 1.2, 6); l.position.y = 1; g.add(l);
   }
   return g;
@@ -164,7 +164,7 @@ function buildEnemy(kind) {
   const g = new THREE.Group();
   if (kind === 'skitter') {
     const m = mat('#14b8a6', { emissive: '#0d9488', emissiveIntensity: 0.4 });
-    g.add(mesh(new THREE.OctahedronGeometry(0.4, 0), m, 0, 0.5, 0)).scale.set(1, 0.7, 1.4);
+    const body = mesh(new THREE.OctahedronGeometry(0.4, 0), m, 0, 0.5, 0); body.scale.set(1, 0.7, 1.4); g.add(body);
     for (let i = 0; i < 4; i++) g.add(mesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), mat('#0f766e', { emissive: '#000000' }), i < 2 ? -0.3 : 0.3, 0.25, i % 2 ? 0.25 : -0.25));
   } else if (kind === 'stalker') {
     const m = mat('#7c3aed', { emissive: '#6d28d9', emissiveIntensity: 0.5 });
@@ -176,7 +176,7 @@ function buildEnemy(kind) {
     g.add(mesh(new THREE.IcosahedronGeometry(1.1, 0), m, 0, 1.7, 0));
     g.add(mesh(new THREE.CylinderGeometry(0.5, 1.0, 1.3, 6), m, 0, 0.65, 0));
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.add(mesh(new THREE.ConeGeometry(0.2, 1.0, 5), mat('#5eead4', { emissive: '#2dd4bf', emissiveIntensity: 1 }), Math.cos(a) * 1.3, 2.4, Math.sin(a) * 1.3)); }
-    g.add(mesh(new THREE.TorusGeometry(1.5, 0.08, 6, 20), mat('#a78bfa', { emissive: '#a78bfa', emissiveIntensity: 1 }), 0, 2.9, 0)).rotation.x = Math.PI / 2;
+    const crown = mesh(new THREE.TorusGeometry(1.5, 0.08, 6, 20), mat('#a78bfa', { emissive: '#a78bfa', emissiveIntensity: 1 }), 0, 2.9, 0); crown.rotation.x = Math.PI / 2; g.add(crown);
   }
   return g;
 }
@@ -188,10 +188,10 @@ function buildProp(kind) {
     g.add(mesh(new THREE.BoxGeometry(1.2, 0.12, 1.2), mat('#1e293b'), 0, 0.9, 0));
   } else if (kind === 'pod') {
     g.add(mesh(new THREE.SphereGeometry(0.9, 8, 6), mat('#e2e8f0', { emissive: '#38bdf8', emissiveIntensity: 0.4 }), 0, 0.9, 0));
-    g.add(mesh(new THREE.TorusGeometry(0.95, 0.07, 5, 14), mat('#38bdf8', { emissive: '#38bdf8', emissiveIntensity: 1 }), 0, 0.9, 0)).rotation.x = Math.PI / 2;
+    const podRing = mesh(new THREE.TorusGeometry(0.95, 0.07, 5, 14), mat('#38bdf8', { emissive: '#38bdf8', emissiveIntensity: 1 }), 0, 0.9, 0); podRing.rotation.x = Math.PI / 2; g.add(podRing);
   } else { // pad
     const m = mesh(new THREE.CylinderGeometry(2.2, 2.4, 0.2, 16), mat('#475569', { emissive: '#22c55e', emissiveIntensity: 0.5 }), 0, 0.1, 0); g.add(m);
-    g.add(mesh(new THREE.TorusGeometry(2.0, 0.08, 5, 24), mat('#4ade80', { emissive: '#4ade80', emissiveIntensity: 1 }), 0, 0.3, 0)).rotation.x = Math.PI / 2;
+    const padRing = mesh(new THREE.TorusGeometry(2.0, 0.08, 5, 24), mat('#4ade80', { emissive: '#4ade80', emissiveIntensity: 1 }), 0, 0.3, 0); padRing.rotation.x = Math.PI / 2; g.add(padRing);
     g.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 6, 5), mat('#4ade80', { emissive: '#4ade80', emissiveIntensity: 1, transparent: true, opacity: 0.45 }), 0, 3, 0));
   }
   return g;
@@ -227,9 +227,9 @@ function buildTerrain(biome, scene) {
   }
   // crashed Aegis-9 debris
   const deb = new THREE.Group();
-  deb.add(mesh(new THREE.BoxGeometry(4, 0.8, 1.6), mat('#94a3b8'), 0, 0.5, 0)).rotation.z = 0.2;
-  deb.add(mesh(new THREE.BoxGeometry(1.4, 0.4, 3), mat('#64748b'), 1.6, 0.3, 1)).rotation.y = 0.5;
-  deb.add(mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.2, 7), mat('#cbd5e1'), -1.8, 0.6, -0.8)).rotation.z = Math.PI / 2.3;
+  const hull = mesh(new THREE.BoxGeometry(4, 0.8, 1.6), mat('#94a3b8'), 0, 0.5, 0); hull.rotation.z = 0.2; deb.add(hull);
+  const wing = mesh(new THREE.BoxGeometry(1.4, 0.4, 3), mat('#64748b'), 1.6, 0.3, 1); wing.rotation.y = 0.5; deb.add(wing);
+  const eng = mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.2, 7), mat('#cbd5e1'), -1.8, 0.6, -0.8); eng.rotation.z = Math.PI / 2.3; deb.add(eng);
   deb.add(mesh(new THREE.BoxGeometry(0.2, 1.2, 0.2), mat('#ef4444', { emissive: '#ef4444', emissiveIntensity: 0.9 }), 0.4, 1.1, 0.2));
   deb.position.set(-ARENA * 0.55, 0, ARENA * 0.35); scene.add(deb);
   // laser fences (glowing posts + beam) around the extraction side
