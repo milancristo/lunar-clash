@@ -1,1 +1,24 @@
-{ "hero": null, "enemies": {}, "props": {} }
+{
+  "hero": null,
+  "enemies": {},
+  "props": {
+    "pad": { "file": "kaykit/landingpad_large.gltf", "size": 5.2 },
+    "crate": { "file": "kaykit/cargo_A_packed.gltf", "size": 2.0 },
+    "pod": { "file": "kaykit/lander_A.gltf", "size": 3.4 },
+    "regolith": { "file": "kaykit/rocks_A.gltf", "size": 2.2 },
+    "helium": { "file": "kaykit/drill_structure.gltf", "size": 2.8 },
+    "rockA": { "file": "kaykit/rock_A.gltf", "size": 2.6 },
+    "rockB": { "file": "kaykit/rock_B.gltf", "size": 3.2 },
+    "rocksB": { "file": "kaykit/rocks_B.gltf", "size": 3.0 },
+    "cliff": { "file": "kaykit/terrain_tall.gltf", "size": 7.0 },
+    "ridge": { "file": "kaykit/terrain_mining.gltf", "size": 5.5 },
+    "baseA": { "file": "kaykit/basemodule_A.gltf", "size": 4.8 },
+    "baseB": { "file": "kaykit/basemodule_B.gltf", "size": 4.8 },
+    "tunnel": { "file": "kaykit/tunnel_straight_A.gltf", "size": 4.2 },
+    "solar": { "file": "kaykit/solarpanel.gltf", "size": 2.8 },
+    "pylon": { "file": "kaykit/lights.gltf", "size": 3.2 },
+    "containers": { "file": "kaykit/containers_A.gltf", "size": 2.8 },
+    "cargoStack": { "file": "kaykit/cargo_A_stacked.gltf", "size": 2.4 },
+    "antenna": { "file": "kaykit/structure_tall.gltf", "size": 5.0 }
+  }
+}

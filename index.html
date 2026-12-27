@@ -94,23 +94,6 @@
     <div><div class="who" id="comm-who"></div><div id="comm-text"></div></div>
   </div>
 
-  <div class="modal-bg" id="modal-expedition"><div class="modal">
-    <div class="modal-head"><span class="modal-title">🪐 3D Surface Expedition — Commander Vance</span><button class="btn btn-sm" data-close="modal-expedition">✕ Close</button></div>
-    <div class="modal-body" id="expedition-body"></div>
-  </div></div>
-
-  <div id="expedition-root">
-    <div id="exp-canvas-wrap"></div>
-    <div id="exp-hud">
-      <div id="exp-counters"><span id="exp-reg">⛏️ 0</span><span id="exp-hel">🧪 0</span><span id="exp-xeno">💠 0</span></div>
-      <div id="exp-hpwrap"><div id="exp-hp"></div><span id="exp-hptxt"></span></div>
-      <div id="exp-obj"></div>
-      <canvas id="exp-minimap" width="220" height="220"></canvas>
-      <button class="btn btn-sm" id="exp-exit">🚀 Extract</button>
-    </div>
-    <div id="exp-stick"><div id="exp-knob"></div></div>
-  </div>
-
   <div id="hud-bl">
     <button class="coc-btn coc-attack" id="btn-open-galaxy">
       <span class="big-ico">🌌</span><span>GALAXY</span>
@@ -263,6 +246,31 @@
       <span><button class="btn btn-sm" id="dlg-skip">Skip all</button> <button class="btn btn-sm btn-cyan" id="dlg-next">Next ▸</button></span>
     </div>
   </div>
+</div>
+
+<!-- 3D SURFACE EXPEDITION MODAL + FULLSCREEN OVERLAY -->
+<div class="modal-bg" id="modal-expedition"><div class="modal">
+  <div class="modal-head"><span class="modal-title">🪐 3D Surface Expedition — Commander Vance</span><button class="btn btn-sm" data-close="modal-expedition">✕ Close</button></div>
+  <div class="modal-body" id="expedition-body"></div>
+</div></div>
+
+<div id="expedition-root">
+  <div id="exp-canvas-wrap"></div>
+  <div id="exp-hud">
+    <div id="exp-tl">
+      <div id="exp-counters"><span id="exp-reg">⛏️ 0</span><span id="exp-hel">🧪 0</span><span id="exp-xeno">💠 0</span></div>
+      <div id="exp-hpwrap"><div id="exp-hp"></div><span id="exp-hptxt"></span></div>
+      <div id="exp-obj"></div>
+    </div>
+    <div id="exp-tr">
+      <canvas id="exp-minimap" width="216" height="216"></canvas>
+      <div id="exp-tr-btns">
+        <button class="btn btn-sm btn-green" id="exp-exit">🚀 Extract</button>
+        <button class="btn btn-sm" id="exp-quality" title="Toggle Fast (60 FPS) vs High quality shadows & resolution">⚡ Fast</button>
+      </div>
+    </div>
+  </div>
+  <div id="exp-stick"><div id="exp-knob"></div></div>
 </div>
 
 <!-- CUTSCENE + TITLE -->
