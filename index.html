@@ -94,12 +94,30 @@
     <div><div class="who" id="comm-who"></div><div id="comm-text"></div></div>
   </div>
 
+  <div class="modal-bg" id="modal-expedition"><div class="modal">
+    <div class="modal-head"><span class="modal-title">🪐 3D Surface Expedition — Commander Vance</span><button class="btn btn-sm" data-close="modal-expedition">✕ Close</button></div>
+    <div class="modal-body" id="expedition-body"></div>
+  </div></div>
+
+  <div id="expedition-root">
+    <div id="exp-canvas-wrap"></div>
+    <div id="exp-hud">
+      <div id="exp-counters"><span id="exp-reg">⛏️ 0</span><span id="exp-hel">🧪 0</span><span id="exp-xeno">💠 0</span></div>
+      <div id="exp-hpwrap"><div id="exp-hp"></div><span id="exp-hptxt"></span></div>
+      <div id="exp-obj"></div>
+      <canvas id="exp-minimap" width="220" height="220"></canvas>
+      <button class="btn btn-sm" id="exp-exit">🚀 Extract</button>
+    </div>
+    <div id="exp-stick"><div id="exp-knob"></div></div>
+  </div>
+
   <div id="hud-bl">
     <button class="coc-btn coc-attack" id="btn-open-galaxy">
       <span class="big-ico">🌌</span><span>GALAXY</span>
       <span class="badge-dot" id="badge-tribute" style="display:none;">!</span>
     </button>
     <button class="coc-btn coc-army" id="btn-open-army"><span class="big-ico">🪖</span><span>ARMY</span></button>
+    <button class="coc-btn coc-expedition" id="btn-open-expedition"><span class="big-ico">🪐</span><span>3D EXPED.</span></button>
   </div>
   <div id="hud-br">
     <button class="coc-btn coc-collect" id="btn-collect-all"><span class="big-ico">✨</span><span>COLLECT</span></button>
@@ -265,6 +283,9 @@
   <div class="title-foot">Sound on recommended • drag to pan • scroll or pinch to zoom</div>
 </div>
 
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

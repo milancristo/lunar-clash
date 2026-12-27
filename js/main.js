@@ -9,6 +9,7 @@ import { initRenderer, render, updateFx, fx } from './renderer.js';
 import { scene, updateEntities, resetEntities } from './entities.js';
 import { tickCity, tryPlaceAt, tapCity, cancelPlacement, selectNone } from './city.js';
 import { updateRaid, updateDefense, deployTroopAt } from './combat.js';
+import { initExpedition } from './expedition3d.js';
 import { IntroCutscene, updateStory, playDialogue, pickTip, pickTaunt } from './story.js';
 import { initUI, updateHUD, showActionBar, updateUI, showComm, closeModal, syncUtilityButtons, syncCloudBadges } from './ui.js';
 import { loadAssets, assetsStatus, registerSprite } from './assets.js';
@@ -57,7 +58,7 @@ bindInput(canvas, {
     const gx = Math.floor(g.gx), gy = Math.floor(g.gy);
     session.hoverTile = { gx, gy };
     if (session.mode === 'raid') { deployTroopAt(g.gx, g.gy); return; }
-    if (session.mode === 'defense') return;
+    if (session.mode === 'defense' || session.mode === 'expedition') return;
     if (gx < 0 || gy < 0 || gx >= 24 || gy >= 24) { selectNone(); return; }
     if (session.placingType || session.movingBuildingId) { tryPlaceAt(gx, gy); return; }
     tapCity(gx, gy);
@@ -161,10 +162,11 @@ function tick(now) {
     updateFx(dt);
   }
   updateUI(dt, now);
-  render(now, scene);
+  if (session.mode !== 'expedition') render(now, scene);
   requestAnimationFrame(tick);
 }
 
+initExpedition();
 showTitle();
 requestAnimationFrame(tick);
 

@@ -13,6 +13,7 @@ import { startPlacing, startMoving, cancelPlacement, collectBuilding, collectAll
 import { startPlanetRaid, startWarpRaid, startPvpRaid, selectTroop, triggerOrbitalOverdrive, finishRaid, closeRaid, startDefenseWave, finishDefense, closeDefense } from './combat.js';
 import { SPEAKERS, DIALOGUES, LORE, OBJECTIVES, CHAPTERS, currentObjective, objectiveDone, claimObjective } from './story.js';
 import { drawPortrait } from './portraits.js';
+import { BIOMES, biomeUnlocked, startExpedition } from './expedition3d.js';
 import { cloud, signInWithGoogle, signInWithEmail, signUpWithEmail, sendPasswordReset, signOutCloud, syncNow, resolveConflict, updateCommanderCallsign, fetchLeaderboard, fetchPvpBases } from './cloudSave.js';
 
 const $ = id => document.getElementById(id);
@@ -1166,10 +1167,30 @@ export function updateUI(dt, now) {
 // ---------------------------------------------------------------------------
 // Wiring
 // ---------------------------------------------------------------------------
+function renderExpeditionMenu() {
+  const lvl = state.hero.suitLvl || 1, suit = HERO_SUIT[lvl];
+  const body = $('expedition-body');
+  body.innerHTML = `<div style="font-size:12px;opacity:.85;margin-bottom:6px">Pilot <b>Commander Vance</b> in <b>${suit.name}</b> (Lv ${lvl}: ${suit.hp} HP, ${suit.dmg} DMG). Auto-harvest nodes, defeat Xylar patrols, complete the objective chain, and extract with your haul. Move with WASD / arrows or drag anywhere.</div>`;
+  BIOMES.forEach(b => {
+    const ok = biomeUnlocked(b);
+    const row = document.createElement('div'); row.className = 'exp-biome' + (ok ? '' : ' locked');
+    row.innerHTML = `<div class="orb" style="background:${b.orb}"></div><div class="info"><b>${b.name}</b><br>${ok ? 'Loot x' + (1 + 0.18 * (b.tier - 1) + 0.2 * (lvl - 1)).toFixed(2) + ' • Danger tier ' + b.tier : '🔒 Conquer ' + b.name + ' in the Galactic Atlas'}</div>`;
+    const btn = document.createElement('button'); btn.className = 'btn btn-sm btn-green'; btn.textContent = ok ? '🚀 Launch' : '🔒'; btn.disabled = !ok;
+    btn.dataset.biome = b.id;
+    btn.onclick = () => {
+      closeModal('modal-expedition');
+      if (dlg.open) closeDialogue();
+      startExpedition(b.id);
+    };
+    row.appendChild(btn); body.appendChild(row);
+  });
+}
+
 export function initUI() {
   document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => closeModal(b.dataset.close); });
   $('btn-open-shop').onclick = () => openModal('modal-shop');
   $('btn-open-army').onclick = () => openModal('modal-army');
+  $('btn-open-expedition').onclick = () => { renderExpeditionMenu(); openModal('modal-expedition'); };
   $('btn-open-galaxy').onclick = () => openModal('modal-galaxy');
   $('btn-logs').onclick = () => openModal('modal-logs');
   if ($('btn-leaderboard')) $('btn-leaderboard').onclick = () => openModal('modal-leaderboard');

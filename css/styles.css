@@ -842,3 +842,27 @@ body {
 
 
 
+
+/* ===== 3D Surface Expedition ===== */
+.coc-expedition { background: linear-gradient(180deg, #14b8a6, #0f766e); border-color: #99f6e4; }
+#expedition-root { position: fixed; inset: 0; z-index: 80; display: none; background: #05070d; touch-action: none; user-select: none; }
+#expedition-root.open { display: block; }
+#exp-canvas-wrap, #exp-canvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#exp-hud { position: absolute; inset: 0; pointer-events: none; font-family: inherit; color: #e2e8f0; }
+#exp-counters { position: absolute; top: 10px; left: 10px; display: flex; gap: 8px; font-weight: 800; font-size: 14px; }
+#exp-counters span { background: rgba(8,12,24,.78); border: 1px solid rgba(94,234,212,.5); padding: 4px 9px; border-radius: 8px; }
+#exp-counters span.bump { transform: scale(1.18); color: #5eead4; }
+#exp-hpwrap { position: absolute; top: 48px; left: 10px; width: 180px; height: 14px; background: rgba(8,12,24,.8); border: 1px solid rgba(148,163,184,.5); border-radius: 7px; overflow: hidden; }
+#exp-hp { height: 100%; width: 100%; background: linear-gradient(90deg, #22c55e, #86efac); transition: width .15s; }
+#exp-hptxt { position: absolute; inset: 0; font-size: 10px; text-align: center; line-height: 14px; font-weight: 700; }
+#exp-obj { position: absolute; top: 70px; left: 10px; max-width: min(260px, calc(100vw - 180px)); font-size: 12px; font-weight: 700; background: rgba(8,12,24,.78); border: 1px solid rgba(250,204,21,.6); color: #fde047; padding: 5px 9px; border-radius: 8px; }
+#exp-minimap { position: absolute; top: 10px; right: 10px; width: 110px; height: 110px; border-radius: 50%; border: 2px solid rgba(94,234,212,.7); background: rgba(8,12,24,.7); }
+#exp-exit { position: absolute; top: 128px; right: 10px; pointer-events: auto; }
+#exp-stick { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid rgba(94,234,212,.55); background: rgba(94,234,212,.08); display: none; pointer-events: none; }
+#exp-knob { position: absolute; left: 35px; top: 35px; width: 40px; height: 40px; border-radius: 50%; background: rgba(94,234,212,.55); border: 2px solid #5eead4; }
+.exp-float { position: absolute; z-index: 81; pointer-events: none; font-weight: 900; font-size: 15px; text-shadow: 0 0 4px #000, 0 1px 2px #000; transform: translate(-50%, -50%); will-change: transform, opacity; }
+.exp-biome { display: flex; align-items: center; gap: 10px; padding: 9px; margin: 6px 0; border: 1px solid rgba(94,234,212,.35); border-radius: 10px; background: rgba(15,23,42,.7); }
+.exp-biome .orb { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; }
+.exp-biome.locked { opacity: .5; }
+.exp-biome .info { flex: 1; font-size: 12px; }
+.exp-biome .info b { font-size: 14px; }
